@@ -1,0 +1,24 @@
+:root {
+  --font-sans: Manrope, Verdana, sans-serif;
+
+  /* Manrope ships 200–800; Franker uses the extremes, rarely the middle */
+  --weight-whisper: 200;
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-strong: 700;
+  --weight-shout: 800;
+
+  --text-display: 26px;   /* screen titles: "feed" */
+  --text-title: 20px;     /* nav items */
+  --text-club: 17px;      /* club name, section heads */
+  --text-post: 17px;      /* post body */
+  --text-body-md: 15px;   /* controls, list rows */
+  --text-body-sm: 14px;   /* secondary rows, dropdown items */
+  --text-meta: 13px;      /* timestamps, counts, contributor line */
+  --text-micro: 12px;     /* rail eyebrows, footer */
+
+  --leading-tight: 1.2;
+  --leading-body: 1.5;
+  --leading-loose: 1.9;   /* footer stacks */
+  --tracking-tight: -0.01em;  /* applied at the app root */
+}

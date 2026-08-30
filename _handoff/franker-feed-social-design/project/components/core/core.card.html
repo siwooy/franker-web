@@ -1,0 +1,51 @@
+<!-- @dsCard group="Components" viewport="700x330" name="Core" subtitle="buttons, chips, avatars, follow pills, cards" -->
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="../../styles.css">
+<script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+<script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<script src="../../_ds_bundle.js"></script>
+<style>
+  body { margin:0; padding:18px; background:var(--page); color:var(--text-body); font-family:var(--font-sans); letter-spacing:var(--tracking-tight); }
+  .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-bottom:14px; }
+  .lbl { font-size:11px; font-weight:700; color:var(--text-muted); width:100%; }
+</style></head>
+<body><div id="root"></div>
+<script type="text/babel">
+const NS = Object.values(window).find(v => v && typeof v === 'object' && v.Button && v.Avatar);
+const { Button, IconButton, Chip, Avatar, AvatarStack, FollowButton, Card } = NS;
+ReactDOM.createRoot(document.getElementById('root')).render(
+  <div>
+    <div className="row"><span className="lbl">buttons</span>
+      <Button variant="primary">post</Button>
+      <Button variant="primary" size="lg" icon="pen">post</Button>
+      <Button variant="secondary">following</Button>
+      <Button variant="quiet" size="sm" icon="photo">photo</Button>
+      <Button variant="ghost" size="sm" icon="reply">6</Button>
+      <Button variant="primary" disabled>post</Button>
+      <IconButton name="dots" />
+    </div>
+    <div className="row"><span className="lbl">chips · staged uploads</span>
+      <Chip icon="video" onClick={() => {}}>video</Chip>
+      <Chip icon="lines" selected onClick={() => {}}>activity log</Chip>
+      <Chip dashed onRemove={() => {}}>photo</Chip>
+    </div>
+    <div className="row"><span className="lbl">avatars · stack · follow</span>
+      <Avatar kind="club" name="rocketry crew" />
+      <Avatar kind="person" name="mira okonjo" />
+      <AvatarStack names={['dev arora','toby ruiz','huy tran']} onMore={() => {}} />
+      <FollowButton />
+      <FollowButton following />
+      <FollowButton size="md" />
+    </div>
+    <div className="row"><span className="lbl">card</span>
+      <Card title="coming up" icon="calendar" style={{ width: 300 }}>
+        <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-muted)' }}>tue 3:30 · lab B</div>
+        <div style={{ fontSize: 15, fontWeight: 800 }}>motor static test</div>
+        <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>bring safety glasses</div>
+      </Card>
+    </div>
+  </div>
+);
+</script></body></html>

@@ -1,0 +1,4 @@
+/* Manrope is the only text face in Franker (Drizzly). Loaded from Google Fonts.
+   The logotype face ("Siwoo", hand-drawn over Verdana) is NOT available as a
+   webfont — use assets/franker-logotype.png / franker-mark-f.png instead. */
+@import url("https://fonts.googleapis.com/css2?family=Manrope:wght@200..800&display=swap");

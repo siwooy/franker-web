@@ -1,0 +1,39 @@
+<!-- @dsCard group="Components" viewport="700x560" name="Feed" subtitle="post card, log table, file row, contributor line" -->
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="../../styles.css">
+<script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+<script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<script src="../../_ds_bundle.js"></script>
+<style>body{margin:0;background:var(--page);color:var(--text-body);font-family:var(--font-sans);letter-spacing:var(--tracking-tight)}</style></head>
+<body><div id="root"></div>
+<script type="text/babel">
+const NS = Object.values(window).find(v => v && typeof v === 'object' && v.PostCard);
+const { PostCard } = NS;
+function Demo() {
+  const [follows, setFollows] = React.useState({ 'toby ruiz': true, 'water watch': true });
+  const t = n => setFollows(f => ({ ...f, [n]: !f[n] }));
+  return (
+    <div>
+      <PostCard club="water watch" time="48m" people={['lena hofmann','sam ok']}
+        followingClub={!!follows['water watch']} follows={follows}
+        onFollowClub={() => t('water watch')} onFollowPerson={t}
+        text="week 4 sampling at millbrook creek. pH is drifting up again after the rain. raw numbers attached."
+        items={[
+          { kind: 'log', title: 'water quality — site 2', date: 'fri 24 oct, 4:10pm',
+            rows: [{k:'pH', v:'7.8 (was 7.4)'},{k:'temperature', v:'14.2 °C'},{k:'turbidity', v:'11 NTU'}],
+            signers: 'checked by ms. adeyemi' },
+          { kind: 'file', name: 'site2-week4-readings.csv', meta: 'csv · 4 kB · 96 rows' }
+        ]}
+        counts={{ replies: 11, boosts: 8, likes: 41 }} liked />
+      <PostCard club="rocketry crew" time="2h" people={['toby ruiz','dev arora','priya n.','nadia serif']}
+        follows={follows} onFollowPerson={t}
+        text="static fire from tuesday. audio is loud, turn it down before you press play."
+        items={[{ kind: 'video', caption: 'video · 0:42' }]}
+        counts={{ replies: 19, boosts: 14, likes: 88 }} boosted />
+    </div>
+  );
+}
+ReactDOM.createRoot(document.getElementById('root')).render(<Demo />);
+</script></body></html>

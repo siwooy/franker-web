@@ -1,0 +1,16 @@
+[Unit]
+Description=franker supabase stack
+Requires=docker.service
+After=docker.service network-online.target srv-franker.mount
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory=/srv/franker/app/docker
+ExecStart=/usr/bin/docker compose up -d --remove-orphans
+ExecStop=/usr/bin/docker compose down
+TimeoutStartSec=0
+
+[Install]
+WantedBy=multi-user.target

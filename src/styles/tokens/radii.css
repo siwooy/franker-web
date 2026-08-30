@@ -1,0 +1,13 @@
+:root {
+  /* Nothing in Franker is a perfect rounded rectangle. Every corner set is
+     slightly uneven so shapes read as drawn by hand. Use these verbatim. */
+  --radius-hand-a: 12px 9px 13px 10px;
+  --radius-hand-b: 10px 13px 9px 12px;
+  --radius-hand-c: 13px 10px 12px 9px;
+  --radius-hand-d: 9px 12px 10px 13px;
+  --radius-hand-sm: 9px 7px 10px 8px;
+  --radius-hand-md: 15px 11px 14px 12px;
+  --radius-hand-lg: 18px 13px 16px 14px;
+  --radius-pill: 11px 8px 10px 9px;
+  --radius-round: 34px 30px 33px 31px;
+}

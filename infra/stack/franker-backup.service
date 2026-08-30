@@ -1,0 +1,10 @@
+[Unit]
+Description=franker nightly database and storage backup
+After=franker-supabase.service
+Requires=franker-supabase.service
+
+[Service]
+Type=oneshot
+ExecStart=/srv/franker/scripts/backup.sh
+# Object Storage can be slow with a large storage archive.
+TimeoutStartSec=3600

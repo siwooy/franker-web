@@ -1,0 +1,39 @@
+:root {
+  /* base — the whole system is three greys */
+  --smoky-white: #E9E9E9;      /* brand smoky white */
+  --explosive-gray: #444444;   /* brand explosive gray */
+  --alpine-grey: #ADADAD;      /* Mercedes MANUFAKTUR Alpine Grey, inspired */
+  --paper-white: #FFFFFF;      /* tint only, never a full surface */
+  --ink-soft: #606060;          /* explosive gray, one step lighter */
+
+  /* transparency scale — how surfaces lift off the smoky-white page */
+  --tint-1: rgba(255, 255, 255, 0.45);
+  --tint-2: rgba(255, 255, 255, 0.60);
+  --tint-3: rgba(255, 255, 255, 0.75);
+  --tint-4: rgba(255, 255, 255, 0.85);
+  --hairline: rgba(173, 173, 173, 0.60);
+  --hairline-soft: rgba(173, 173, 173, 0.35);
+  --wash: rgba(173, 173, 173, 0.34);
+
+  /* semantic aliases */
+  --page: var(--smoky-white);
+  --surface-card: var(--tint-1);
+  --surface-raised: var(--tint-2);
+  --surface-hover: var(--tint-3);
+  --surface-inverse: var(--explosive-gray);
+
+  --text-strong: var(--explosive-gray);
+  --text-body: var(--explosive-gray);
+  --text-muted: var(--alpine-grey);
+  --text-caption: var(--ink-soft);
+  --text-on-inverse: var(--smoky-white);
+
+  --border-quiet: var(--alpine-grey);
+  --border-strong: var(--explosive-gray);
+  --divider: var(--hairline);
+  --divider-soft: var(--hairline-soft);
+
+  --scribble-ink: var(--alpine-grey);
+  --scribble-on-inverse: var(--smoky-white);
+  --state-selected: var(--wash);
+}

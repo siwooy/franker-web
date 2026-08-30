@@ -1,0 +1,22 @@
+<!-- @dsCard group="Spacing" viewport="700x160" subtitle="270 / 640 / 340 — rail drops at 1060px" name="Column widths" -->
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="../styles.css">
+<style>
+  body { margin:0; padding:18px; background:var(--page); color:var(--text-body);
+         font-family:var(--font-sans); letter-spacing:var(--tracking-tight); }
+  .row { display:flex; gap:14px; align-items:flex-end; flex-wrap:wrap; }
+  .sw { width:104px; }
+  .chip { height:66px; border:1.5px solid var(--border-quiet); }
+  .lbl { font-size:12px; font-weight:700; margin-top:7px; }
+  .val { font-size:11px; color:var(--text-muted); }
+</style></head>
+<body>
+
+<div style="display:flex; gap:8px; align-items:stretch; height:84px; font-size:12px; font-weight:700; color:var(--text-muted)">
+  <div style="width:135px; border:1.5px solid var(--border-quiet); border-radius:var(--radius-hand-a); display:grid; place-items:center">nav 270</div>
+  <div style="width:320px; border:1.5px solid var(--border-strong); border-radius:var(--radius-hand-b); display:grid; place-items:center; color:var(--text-strong)">feed 640</div>
+  <div style="width:170px; border:1.5px solid var(--border-quiet); border-radius:var(--radius-hand-c); display:grid; place-items:center">rail 340</div>
+</div>
+<div class="val" style="margin-top:8px">halved for the card · nav collapses to 78px under 1180px</div>
+</body></html>

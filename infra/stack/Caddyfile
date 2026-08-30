@@ -1,0 +1,49 @@
+# The only process listening on the public interface. Caddy terminates TLS with
+# a certificate it gets from Let's Encrypt on first boot, then forwards to Kong
+# on the loopback.
+#
+# __DOMAIN__ and __ACME_EMAIL__ are substituted by bootstrap.sh.
+
+{
+	email __ACME_EMAIL__
+	# Uncomment while testing so failed challenges don't burn the real rate limit:
+	# acme_ca https://acme-staging-v02.api.letsencrypt.org/directory
+}
+
+__DOMAIN__ {
+	encode zstd gzip
+
+	# Uploads go through here, so don't cap them at Caddy's default.
+	request_body {
+		max_size 200MB
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+
+	# Studio is not exposed. Reach it with:
+	#   ssh -N -L 3000:127.0.0.1:3000 ubuntu@<host>
+	handle /studio* {
+		respond "not here" 404
+	}
+
+	reverse_proxy 127.0.0.1:8000 {
+		# Realtime rides websockets through the same gateway.
+		transport http {
+			read_timeout 300s
+			write_timeout 300s
+		}
+	}
+
+	log {
+		output file /var/log/caddy/franker.log {
+			roll_size 20MB
+			roll_keep 5
+		}
+	}
+}

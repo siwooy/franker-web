@@ -1,0 +1,27 @@
+:root {
+  --space-1: 2px;
+  --space-2: 4px;
+  --space-3: 6px;
+  --space-4: 8px;
+  --space-5: 10px;
+  --space-6: 12px;
+  --space-7: 14px;
+  --space-8: 18px;
+  --space-9: 22px;   /* the feed row gutter — the system's signature pad */
+  --space-10: 26px;
+  --space-11: 30px;
+
+  --row-gutter: 22px;
+  --stack-gap: 10px;
+  --avatar-gap: 14px;
+
+  --col-nav: 270px;
+  --col-nav-compact: 78px;
+  --col-feed: 640px;
+  --col-rail: 340px;
+
+  --avatar-club: 46px;
+  --avatar-person: 44px;
+  --avatar-inline: 22px;
+  --hit-min: 44px;
+}

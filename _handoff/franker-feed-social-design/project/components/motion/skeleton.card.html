@@ -1,0 +1,14 @@
+<!-- @dsCard group="Motion" viewport="700x390" name="Scribble skeleton" subtitle="draw in · hold · swipe away, 2.8s loop" -->
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="../../styles.css">
+<script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+<script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<script src="../../_ds_bundle.js"></script>
+<style>body{margin:0;background:var(--page);color:var(--text-body);font-family:var(--font-sans);letter-spacing:var(--tracking-tight)}</style></head>
+<body><div id="root"></div>
+<script type="text/babel">
+const NS = Object.values(window).find(v => v && typeof v === 'object' && v.ScribbleSkeleton);
+ReactDOM.createRoot(document.getElementById('root')).render(<NS.ScribbleSkeleton rows={2} />);
+</script></body></html>

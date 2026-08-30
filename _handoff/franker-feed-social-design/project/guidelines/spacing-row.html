@@ -1,0 +1,24 @@
+<!-- @dsCard group="Spacing" viewport="700x190" subtitle="22px pad · 14px avatar gap · 10px stack" name="Feed row in use" -->
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="../styles.css">
+<style>
+  body { margin:0; padding:18px; background:var(--page); color:var(--text-body);
+         font-family:var(--font-sans); letter-spacing:var(--tracking-tight); }
+  .row { display:flex; gap:14px; align-items:flex-end; flex-wrap:wrap; }
+  .sw { width:104px; }
+  .chip { height:66px; border:1.5px solid var(--border-quiet); }
+  .lbl { font-size:12px; font-weight:700; margin-top:7px; }
+  .val { font-size:11px; color:var(--text-muted); }
+</style></head>
+<body>
+
+<div style="border:1px solid var(--divider); border-radius:var(--radius-hand-a); background:var(--tint-1); display:grid; grid-template-columns:46px 1fr; gap:var(--avatar-gap); padding:var(--row-gutter); max-width:520px">
+  <div style="width:46px; height:46px; background:var(--explosive-gray); color:var(--text-on-inverse); border-radius:var(--radius-hand-md); display:grid; place-items:center; font-weight:800; font-size:17px">rc</div>
+  <div style="display:flex; flex-direction:column; gap:var(--stack-gap)">
+    <div style="font-size:17px; font-weight:800">rocketry crew</div>
+    <div style="font-size:13px; color:var(--text-caption)">dev arora &amp; toby ruiz &amp; 1 other</div>
+    <div style="font-size:17px; line-height:1.5">fin can is finally straight.</div>
+  </div>
+</div>
+</body></html>
