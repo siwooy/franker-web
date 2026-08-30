@@ -1,0 +1,25 @@
+# cp terraform.tfvars.example terraform.tfvars and fill in.
+# terraform.tfvars is gitignored — it names your tenancy and your address.
+
+tenancy_ocid     = "ocid1.tenancy.oc1..aaaa..."
+compartment_ocid = "ocid1.compartment.oc1..aaaa..."
+region           = "uk-london-1"
+
+# Your own address, not 0.0.0.0/0.
+ssh_ingress_cidr = "203.0.113.4/32"
+ssh_public_key   = "ssh-ed25519 AAAA... you@laptop"
+
+domain     = "api.franker.example"
+acme_email = "you@example.com"
+
+# Always Free Ampere allowance is 4 OCPU / 24GB across the tenancy.
+# If London A1 capacity is exhausted, either try another AD:
+#   availability_domain_index = 1
+# or move to x86 (this leaves the free tier and starts costing money):
+#   instance_shape     = "VM.Standard.E5.Flex"
+#   instance_ocpus     = 2
+#   instance_memory_gb = 16
+
+# First run can stay on master; afterwards copy the SHA the box recorded in
+# /srv/franker/PINNED_REF back into here so rebuilds are reproducible.
+# supabase_ref = "0000000000000000000000000000000000000000"

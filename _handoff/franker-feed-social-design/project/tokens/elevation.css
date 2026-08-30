@@ -1,0 +1,15 @@
+:root {
+  /* Franker has no shadow system. Depth comes from three devices only:
+     1) a 1px --divider hairline between rows
+     2) a 1.5px --border-quiet outline on cards, 2px --border-strong on menus
+     3) a white tint (--tint-1..4) over the smoky-white page
+     These aliases exist so consumers never reach for a box-shadow. */
+  --outline-card: 1.5px solid var(--border-quiet);
+  --outline-menu: 2px solid var(--border-strong);
+  --outline-hairline: 1px solid var(--divider);
+  --shadow-none: none;
+
+  /* sticky headers are the one place blur is allowed */
+  --header-veil: rgba(233, 233, 233, 0.92);
+  --header-blur: blur(8px);
+}

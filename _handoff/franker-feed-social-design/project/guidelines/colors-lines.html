@@ -1,0 +1,22 @@
+<!-- @dsCard group="Colors" viewport="700x150" subtitle="four line weights carry all structure" name="Lines & dividers" -->
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="../styles.css">
+<style>
+  body { margin:0; padding:18px; background:var(--page); color:var(--text-body);
+         font-family:var(--font-sans); letter-spacing:var(--tracking-tight); }
+  .row { display:flex; gap:14px; align-items:flex-end; flex-wrap:wrap; }
+  .sw { width:104px; }
+  .chip { height:66px; border:1.5px solid var(--border-quiet); }
+  .lbl { font-size:12px; font-weight:700; margin-top:7px; }
+  .val { font-size:11px; color:var(--text-muted); }
+</style></head>
+<body>
+
+<div style="display:flex; flex-direction:column; gap:16px; max-width:520px">
+  <div><div style="height:0; border-top:1px solid var(--divider)"></div><div class="lbl">1px --divider · between feed rows</div></div>
+  <div><div style="height:0; border-top:1.5px solid var(--border-quiet)"></div><div class="lbl">1.5px --border-quiet · cards, inputs</div></div>
+  <div><div style="height:0; border-top:2px solid var(--border-strong)"></div><div class="lbl">2px --border-strong · menus, primary buttons</div></div>
+  <div><div style="height:0; border-top:1.5px dashed var(--border-quiet)"></div><div class="lbl">1.5px dashed · staged attachment, not yet uploaded</div></div>
+</div>
+</body></html>

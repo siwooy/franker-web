@@ -1,0 +1,26 @@
+<!-- @dsCard group="Components" viewport="700x400" name="Forms" subtitle="search field and the full club composer" -->
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="../../styles.css">
+<script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+<script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<script src="../../_ds_bundle.js"></script>
+<style>body{margin:0;background:var(--page);color:var(--text-body);font-family:var(--font-sans);letter-spacing:var(--tracking-tight)}
+.pad{padding:18px 18px 0}</style></head>
+<body><div id="root"></div>
+<script type="text/babel">
+const NS = Object.values(window).find(v => v && typeof v === 'object' && v.Composer && v.SearchInput);
+const { Composer, SearchInput } = NS;
+function Demo() {
+  const [club, setClub] = React.useState('science club');
+  return (
+    <div>
+      <div className="pad"><SearchInput /></div>
+      <Composer clubs={['science club','rocketry crew','water watch']} club={club} onClubChange={setClub}
+        members={['dev arora','lena hofmann','toby ruiz','priya n.']} />
+    </div>
+  );
+}
+ReactDOM.createRoot(document.getElementById('root')).render(<Demo />);
+</script></body></html>

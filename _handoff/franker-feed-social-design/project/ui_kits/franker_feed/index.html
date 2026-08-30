@@ -1,0 +1,97 @@
+<!-- @dsCard group="Franker Feed" viewport="1320x820" -->
+<!-- @startingPoint section="Franker Feed" subtitle="Three-column club feed with composer" viewport="1320x820" -->
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>franker — feed</title>
+<link rel="stylesheet" href="../../styles.css">
+<script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+<script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<script src="../../_ds_bundle.js"></script>
+<script src="data.js"></script>
+<style>html,body{margin:0;padding:0;background:var(--page);overflow-y:scroll}*{box-sizing:border-box}
+a{color:var(--text-strong);text-decoration:none}a:hover{color:var(--text-strong)}
+::selection{background:var(--alpine-grey);color:var(--page)}svg{display:block}</style>
+</head>
+<body><div id="root"></div>
+<script>
+  window.__FRANKER_NS__ = Object.values(window).find(v => v && typeof v === 'object' && v.PostCard && v.Composer && v.NavItem);
+</script>
+<script type="text/babel" src="Shell.jsx"></script>
+<script type="text/babel" src="FeedScreen.jsx"></script>
+<script type="text/babel" src="ClubScreen.jsx"></script>
+<script type="text/babel" src="LogsScreen.jsx"></script>
+<script type="text/babel">
+  const D = window.FRANKER_DATA;
+
+  function App() {
+    const [screen, setScreen] = React.useState('feed');
+    const [posts, setPosts] = React.useState(D.posts);
+    const [clubs, setClubs] = React.useState(D.clubs);
+    const [club, setClub] = React.useState('science club');
+    const [loading, setLoading] = React.useState(true);
+    const [follows, setFollows] = React.useState({
+      'lena hofmann': true, 'toby ruiz': true,
+      'science club': true, 'rocketry crew': true, 'water watch': true
+    });
+
+    React.useEffect(() => {
+      const t = setTimeout(() => setLoading(false), 3200);
+      return () => clearTimeout(t);
+    }, [loading]);
+
+    const joined = clubs.filter(c => follows[c.name]).map(c => c.name);
+    const toggle = n => setFollows(f => ({ ...f, [n]: !f[n] }));
+
+    const onPost = payload => {
+      const post = {
+        id: Date.now(), club: payload.club || club, time: 'now', mine: true,
+        people: [D.me.name, ...payload.contributors],
+        text: payload.text,
+        items: payload.items.map(a => (
+          a.kind === 'log' || a.kind === 'poll'
+            ? { kind: 'log', title: 'activity log — untitled', date: 'today, just now', signers: 'awaiting advisor check', rows: [{ k: 'session', v: 'add details' }, { k: 'readings', v: 'add readings' }] }
+            : a.kind === 'file' || a.kind === 'link'
+              ? { kind: 'file', name: 'new-attachment.pdf', meta: 'pdf · uploading…' }
+              : { kind: a.kind === 'video' ? 'video' : 'photo', caption: (a.kind === 'video' ? 'video' : 'photo') + ' · just uploaded' }
+        )),
+        counts: { replies: 0, boosts: 0, likes: 0 }
+      };
+      setTimeout(() => {
+        setPosts(p => [{ ...post, landing: true }, ...p]);
+        setTimeout(() => setPosts(p => p.map(x => x.id === post.id ? { ...x, landing: false } : x)), 1300);
+      }, 2320);
+    };
+
+    const onAction = (id, key) => setPosts(list => list.map(p => {
+      if (p.id !== id) return p;
+      const next = { ...p, counts: { ...p.counts } };
+      if (key === 'likes') { next.liked = !p.liked; next.counts.likes = (+p.counts.likes || 0) + (next.liked ? 1 : -1); }
+      if (key === 'boosts') { next.boosted = !p.boosted; next.counts.boosts = (+p.counts.boosts || 0) + (next.boosted ? 1 : -1); }
+      if (key === 'replies') next.counts.replies = (+p.counts.replies || 0) + 1;
+      return next;
+    }));
+
+    return (
+      <window.FK.Shell screen={screen} onScreen={setScreen} me={D.me} clubs={clubs} sessions={D.sessions}
+        follows={follows} onFollow={toggle}>
+        {screen === 'feed' && (
+          <window.FK.FeedScreen posts={posts} clubs={clubs} joinedClubs={joined} club={club} onClub={setClub}
+            members={D.members} follows={follows} onFollowClub={toggle} onFollowPerson={toggle}
+            onPost={onPost} onAction={onAction} loading={loading} onReload={() => setLoading(true)} />
+        )}
+        {screen === 'club' && (
+          <window.FK.ClubScreen club="rocketry crew" meta="18 members · field trials · advisor mr. tran"
+            posts={posts} follows={follows} onFollowClub={toggle} onFollowPerson={toggle} onAction={onAction} />
+        )}
+        {screen === 'logs' && <window.FK.LogsScreen posts={posts} />}
+      </window.FK.Shell>
+    );
+  }
+
+  (function boot() {
+    const ready = window.FK && window.FK.Shell && window.FK.FeedScreen && window.FK.ClubScreen && window.FK.LogsScreen;
+    if (!ready) return setTimeout(boot, 30);
+    ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+  })();
+</script>
+</body></html>

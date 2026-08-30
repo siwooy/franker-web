@@ -1,0 +1,897 @@
+import type { MouseEvent } from 'react';
+import { Icon } from '@/components/icons/Icon';
+import { Avatar } from '@/components/primitives/Avatar';
+import { ME, type MediaRef, type Post, type PostItem } from '@/data/types';
+import { downloadFile } from '@/lib/files';
+import { bytes, fileKind, n, names, since, stamp } from '@/lib/format';
+import { Hover } from '@/lib/hover';
+import { clubById, personById, useFranker } from '@/state/store';
+import { C, EASE, T } from '@/styles/theme';
+import { KindBadge, PhotoFill, VideoStage } from './Media';
+
+/** four scribbles flick off the avatar as the plane lands */
+const IMPACT = [
+  'M2.4 6.6 C1.4 5.4, .8 4.2, .4 3.1',
+  'M5.6 3.4 C5.2 2.2, 5 1.1, 5 .2',
+  'M22 7.4 C23 6.2, 23.7 5, 24 3.9',
+  'M2 12.6 C.9 12.4, .1 12.1, -.6 11.7',
+];
+
+export function PostCard({ post: p }: { post: Post }) {
+  const { data, ui, actions, props, replyRef } = useFranker();
+  const detail = ui.screen === 'post';
+  const counts = props.showEngagementCounts !== false;
+  const club = clubById(data, p.clubId);
+  const clubName = club?.name || 'a club';
+  const follows = data.follows.includes(p.clubId);
+  const people = p.personIds.map((id) => personById(data, id)).filter(Boolean);
+  const mediaCount = p.items.filter((x) => x.kind === 'photo' || x.kind === 'video').length;
+  const mediaHeight = mediaCount > 1 ? 190 : 240;
+  const liked = p.likes.includes(ME);
+  const boosted = p.boosts.includes(ME);
+
+  const openClub = (e: MouseEvent) => {
+    e.stopPropagation();
+    actions.openProfile(p.clubId, true);
+  };
+
+  const openPost = (e: MouseEvent) => {
+    if (detail) return;
+    const t = e.target as HTMLElement | null;
+    if (t?.closest?.('button, input, textarea, a, video, [data-club-menu], [data-post-menu]')) return;
+    actions.openPost(p.id);
+  };
+
+  const clubAvatar = (
+    <Avatar
+      name={clubName}
+      club
+      fileId={club?.avatarId}
+      size={46}
+      radius="15px 11px 14px 12px"
+      title={clubName}
+      onClick={openClub}
+      style={p.landing ? { animation: `frankerImpact .55s ${EASE.impact} .8s both` } : undefined}
+    />
+  );
+
+  const copyLink = () => {
+    const link = `${location.origin}${location.pathname}#post-${p.id}`;
+    navigator.clipboard?.writeText(link).catch(() => undefined);
+    actions.setUi({ postMenu: null });
+    actions.flash('link copied');
+  };
+
+  const menuActions = [
+    { label: `open ${clubName}`, run: () => { actions.setUi({ postMenu: null }); actions.openProfile(p.clubId, true); } },
+    {
+      label: `${follows ? 'unfollow ' : 'follow '}${clubName}`,
+      run: () => { actions.toggleFollow(p.clubId); actions.setUi({ postMenu: null }); },
+    },
+    { label: 'copy link', run: copyLink },
+    { label: 'delete post', run: () => actions.deletePost(p.id) },
+  ];
+
+  return (
+    <Hover
+      as="article"
+      onClick={openPost}
+      style={{
+        display: 'grid',
+        gridTemplateColumns: detail ? '1fr' : '46px 1fr',
+        gap: 14,
+        padding: 22,
+        borderBottom: `1px solid ${C.hairline}`,
+        overflow: 'hidden',
+        cursor: detail ? 'default' : 'pointer',
+        transition: `background .35s ${EASE.scribble}`,
+      }}
+      hoverStyle={detail ? undefined : { background: C.tint1 }}
+    >
+      <div style={{ display: detail ? 'none' : 'block', position: 'relative', width: 46, height: 46 }}>
+        {clubAvatar}
+        {p.landing && (
+          <>
+            <span
+              style={{
+                position: 'absolute',
+                left: 9,
+                top: 9,
+                display: 'block',
+                pointerEvents: 'none',
+                animation: 'frankerCrash .95s linear both',
+              }}
+            >
+              <Icon name="plane" size={27} stroke={1.75} color={C.ink} />
+            </span>
+            <svg
+              width={46}
+              height={46}
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke={C.quiet}
+              strokeWidth={1.6}
+              strokeLinecap="round"
+              style={{
+                position: 'absolute',
+                left: 0,
+                top: 0,
+                pointerEvents: 'none',
+                animation: 'frankerScribbleOut .5s cubic-bezier(.4,0,.3,1) .78s forwards',
+              }}
+            >
+              {IMPACT.map((d, i) => (
+                <path key={i} d={d} />
+              ))}
+            </svg>
+          </>
+        )}
+      </div>
+
+      <div style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
+          {detail && clubAvatar}
+          <div style={{ minWidth: 0 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <Hover
+                as="button"
+                type="button"
+                onClick={openClub}
+                style={{
+                  border: 'none',
+                  background: 'none',
+                  padding: 0,
+                  fontFamily: 'inherit',
+                  fontSize: 17,
+                  fontWeight: 800,
+                  color: C.ink,
+                  cursor: 'pointer',
+                  transition: `color .35s ${EASE.scribble}`,
+                }}
+                hoverStyle={{ color: C.soft }}
+              >
+                {clubName}
+              </Hover>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  actions.toggleFollow(p.clubId);
+                }}
+                style={{
+                  border: `1.5px solid ${C.ink}`,
+                  background: follows ? 'none' : C.ink,
+                  color: follows ? C.ink : C.page,
+                  fontSize: 12,
+                  fontWeight: 800,
+                  padding: '4px 10px',
+                  borderRadius: '10px 7px 9px 8px',
+                  cursor: 'pointer',
+                  transition: T,
+                }}
+              >
+                {follows ? 'following' : 'follow'}
+              </button>
+              <span style={{ fontSize: 14, color: C.quiet }}>·</span>
+              <span style={{ fontSize: 14, color: C.quiet }}>{since(p.createdAt)}</span>
+            </div>
+
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                actions.toggleContributorsPanel(p.id);
+              }}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 7,
+                marginTop: 3,
+                border: 'none',
+                background: 'none',
+                padding: 0,
+                cursor: 'pointer',
+                textAlign: 'left',
+                minWidth: 0,
+              }}
+            >
+              <div style={{ display: 'flex', paddingLeft: 7, flex: 'none' }}>
+                {people.slice(0, 2).map((who) => (
+                  <Avatar
+                    key={who!.id}
+                    name={who!.name}
+                    fileId={who!.avatarId}
+                    size={22}
+                    radius="9px 7px 10px 8px"
+                    border={`2px solid ${C.page}`}
+                    style={{ marginLeft: -7 }}
+                  />
+                ))}
+                {people.length > 2 && (
+                  <span
+                    style={{
+                      width: 22,
+                      height: 22,
+                      marginLeft: -7,
+                      flex: 'none',
+                      background: ui.openContribs === p.id ? C.ink : C.quiet,
+                      color: C.page,
+                      border: `2px solid ${C.page}`,
+                      borderRadius: '9px 7px 10px 8px',
+                      display: 'grid',
+                      placeItems: 'center',
+                    }}
+                  >
+                    <Icon name="dots" size={13} dotRadius={2} />
+                  </span>
+                )}
+              </div>
+              <span
+                style={{
+                  fontSize: 13,
+                  color: C.soft,
+                  minWidth: 0,
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                {names(people.slice(0, 2).map((x) => x!.name), Math.max(0, people.length - 2))}
+              </span>
+            </button>
+
+            {ui.openContribs === p.id && (
+              <div
+                style={{
+                  marginTop: 9,
+                  border: `1.5px solid ${C.quiet}`,
+                  borderRadius: '15px 11px 14px 12px',
+                  background: 'rgba(255,255,255,.55)',
+                  padding: 7,
+                }}
+              >
+                <div style={{ padding: '7px 10px 6px', fontSize: 12, fontWeight: 700, color: C.quiet }}>
+                  everyone who worked on this
+                </div>
+                {people.map((who) => {
+                  const f = data.follows.includes(who!.id);
+                  const isMe = who!.id === ME;
+                  return (
+                    <div
+                      key={who!.id}
+                      style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '7px 10px' }}
+                    >
+                      <Avatar
+                        name={who!.name}
+                        fileId={who!.avatarId}
+                        size={26}
+                        radius="10px 8px 11px 9px"
+                        title={who!.name}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          actions.openProfile(who!.id);
+                        }}
+                      />
+                      <Hover
+                        as="button"
+                        type="button"
+                        onClick={(e: MouseEvent) => {
+                          e.stopPropagation();
+                          actions.openProfile(who!.id);
+                        }}
+                        style={{
+                          flex: 1,
+                          minWidth: 0,
+                          textAlign: 'left',
+                          border: 'none',
+                          background: 'none',
+                          padding: 0,
+                          fontFamily: 'inherit',
+                          fontSize: 14,
+                          fontWeight: 700,
+                          color: C.ink,
+                          cursor: 'pointer',
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap',
+                          transition: `color .35s ${EASE.scribble}`,
+                        }}
+                        hoverStyle={{ color: C.soft }}
+                      >
+                        {who!.name}
+                      </Hover>
+                      {!isMe && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            actions.toggleFollow(who!.id);
+                          }}
+                          style={{
+                            flex: 'none',
+                            border: `1.5px solid ${C.ink}`,
+                            background: f ? 'none' : C.ink,
+                            color: f ? C.ink : C.page,
+                            fontSize: 12,
+                            fontWeight: 800,
+                            padding: '5px 11px',
+                            borderRadius: '10px 7px 9px 8px',
+                            cursor: 'pointer',
+                            transition: T,
+                          }}
+                        >
+                          {f ? 'following' : 'follow'}
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          <div data-post-menu="1" style={{ position: 'relative', marginLeft: 'auto', flex: 'none' }}>
+            <Hover
+              as="button"
+              type="button"
+              onClick={(e: MouseEvent) => {
+                e.stopPropagation();
+                actions.togglePostMenu(p.id);
+              }}
+              style={{
+                border: 'none',
+                background: ui.postMenu === p.id ? 'rgba(255,255,255,.7)' : 'none',
+                color: ui.postMenu === p.id ? C.ink : C.quiet,
+                padding: 5,
+                borderRadius: '9px 7px 10px 8px',
+                cursor: 'pointer',
+                transition: T,
+              }}
+              hoverStyle={{ color: C.ink, background: 'rgba(255,255,255,.7)' }}
+            >
+              <Icon name="dots" size={18} />
+            </Hover>
+            {ui.postMenu === p.id && (
+              <div
+                style={{
+                  position: 'absolute',
+                  zIndex: 20,
+                  top: 'calc(100% + 6px)',
+                  right: 0,
+                  minWidth: 206,
+                  border: `1.5px solid ${C.quiet}`,
+                  background: C.page,
+                  borderRadius: '15px 11px 14px 12px',
+                  padding: 7,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 2,
+                }}
+              >
+                {menuActions.map((a) => (
+                  <Hover
+                    key={a.label}
+                    as="button"
+                    type="button"
+                    onClick={(e: MouseEvent) => {
+                      e.stopPropagation();
+                      a.run();
+                    }}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 10,
+                      textAlign: 'left',
+                      border: 'none',
+                      background: 'none',
+                      color: C.ink,
+                      fontSize: 14,
+                      fontWeight: 600,
+                      padding: '9px 10px',
+                      borderRadius: '11px 8px 10px 9px',
+                      cursor: 'pointer',
+                      transition: `background .3s ${EASE.scribble}`,
+                    }}
+                    hoverStyle={{ background: C.tint4 }}
+                  >
+                    {a.label}
+                  </Hover>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {!!p.text && (
+          <div
+            style={{
+              fontSize: detail ? 19 : 17,
+              lineHeight: 1.5,
+              textWrap: 'pretty',
+              whiteSpace: 'pre-wrap',
+            }}
+          >
+            {p.text}
+          </div>
+        )}
+
+        {p.items.map((it) => (
+          <ItemView key={it.id} post={p} it={it} mediaHeight={mediaHeight} />
+        ))}
+
+        {detail && (
+          <div style={{ fontSize: 14, color: C.quiet, padding: '6px 0 2px' }}>{stamp(p.createdAt)}</div>
+        )}
+
+        <div
+          style={{
+            display: 'flex',
+            gap: 4,
+            marginTop: 2,
+            flexWrap: 'wrap',
+            justifyContent: detail ? 'space-between' : 'flex-start',
+            borderTop: detail ? '1px solid rgba(173,173,173,.5)' : 'none',
+            borderBottom: detail ? '1px solid rgba(173,173,173,.5)' : 'none',
+            padding: detail ? '7px 0' : 0,
+          }}
+        >
+          <Hover
+            as="button"
+            type="button"
+            onClick={(e: MouseEvent) => {
+              e.stopPropagation();
+              if (!detail) actions.openPost(p.id);
+              else replyRef.current?.focus();
+            }}
+            style={{ ...actionBtn, color: C.quiet, borderRadius: '10px 8px 9px 11px' }}
+            hoverStyle={{ color: C.ink, background: C.tint3 }}
+          >
+            <Icon name="reply" size={17} />
+            {counts ? n(p.comments.length) : 'reply'}
+          </Hover>
+
+          <Hover
+            as="button"
+            type="button"
+            onClick={(e: MouseEvent) => {
+              e.stopPropagation();
+              actions.toggleBoost(p.id);
+            }}
+            style={{
+              ...actionBtn,
+              background: boosted ? C.wash : 'none',
+              color: boosted ? C.ink : C.quiet,
+              borderRadius: '8px 11px 10px 9px',
+            }}
+            hoverStyle={{ color: C.ink }}
+          >
+            <Icon name="boost" size={17} />
+            {counts ? n(p.boosts.length) : 'share in'}
+          </Hover>
+
+          <Hover
+            as="button"
+            type="button"
+            onClick={(e: MouseEvent) => {
+              e.stopPropagation();
+              actions.toggleLike(p.id);
+            }}
+            style={{
+              ...actionBtn,
+              background: liked ? C.wash : 'none',
+              color: liked ? C.ink : C.quiet,
+              borderRadius: '11px 9px 8px 10px',
+            }}
+            hoverStyle={{ color: C.ink }}
+          >
+            <Icon name="like" size={17} fill={liked ? C.ink : 'none'} />
+            {counts ? n(p.likes.length) : 'like'}
+          </Hover>
+
+          <Hover
+            as="button"
+            type="button"
+            onClick={(e: MouseEvent) => {
+              e.stopPropagation();
+              actions.openShare(p.id);
+            }}
+            style={{ ...actionBtn, color: C.quiet, borderRadius: '9px 10px 11px 8px' }}
+            hoverStyle={{ color: C.ink, background: C.tint3 }}
+          >
+            <Icon name="share" size={17} />
+            share
+          </Hover>
+        </div>
+
+        {detail && (
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: '36px 1fr auto',
+              gap: 12,
+              alignItems: 'center',
+              padding: '14px 0 4px',
+            }}
+          >
+            <Avatar
+              name={personById(data, ME)?.name || 'you'}
+              fileId={personById(data, ME)?.avatarId}
+              size={36}
+              radius="13px 10px 12px 11px"
+              bg={C.ink}
+            />
+            <input
+              type="text"
+              ref={replyRef}
+              value={ui.replyDraft}
+              onChange={(e) => actions.setUi({ replyDraft: e.target.value })}
+              onKeyDown={(e) => e.key === 'Enter' && actions.sendReply(p.id)}
+              placeholder={`reply to ${clubName}`}
+              style={{
+                minWidth: 0,
+                border: 'none',
+                background: 'none',
+                padding: '8px 0',
+                fontFamily: 'inherit',
+                fontSize: 17,
+                color: C.ink,
+                outline: 'none',
+              }}
+            />
+            <button
+              type="button"
+              onClick={() => actions.sendReply(p.id)}
+              style={{
+                flex: 'none',
+                border: `1.5px solid ${C.ink}`,
+                background: ui.replyDraft.trim() ? C.ink : 'none',
+                color: ui.replyDraft.trim() ? C.page : C.ink,
+                opacity: ui.replyDraft.trim() ? 1 : 0.5,
+                fontSize: 14,
+                fontWeight: 800,
+                padding: '10px 17px',
+                borderRadius: '13px 10px 12px 11px',
+                cursor: 'pointer',
+                transition: T,
+              }}
+            >
+              reply
+            </button>
+          </div>
+        )}
+      </div>
+    </Hover>
+  );
+}
+
+const actionBtn = {
+  display: 'flex',
+  alignItems: 'center',
+  gap: 8,
+  border: 'none',
+  fontSize: 13,
+  fontWeight: 700,
+  padding: '7px 10px',
+  cursor: 'pointer',
+  transition: T,
+} as const;
+
+/* ---------- one attachment ---------- */
+
+function ItemView({ post: p, it, mediaHeight }: { post: Post; it: PostItem; mediaHeight: number }) {
+  const { data, actions } = useFranker();
+
+  if (it.kind === 'photo' || it.kind === 'video') {
+    const openMedia = (e: MouseEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t?.closest?.('button, video')) return;
+      e.stopPropagation();
+      const list: MediaRef[] = p.items
+        .filter((x) => x.kind === 'photo' || x.kind === 'video')
+        .map((x) => ({
+          itemId: x.id,
+          postId: p.id,
+          clubId: p.clubId,
+          kind: x.kind as 'photo' | 'video',
+          fileId: x.fileId,
+          caption: x.caption || '',
+        }));
+      const idx = list.findIndex((x) => x.itemId === it.id);
+      actions.openLightbox(list, idx < 0 ? 0 : idx);
+    };
+
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <div
+          onClick={openMedia}
+          style={{
+            position: 'relative',
+            border: `1.5px solid ${C.quiet}`,
+            borderRadius: '16px 12px 15px 13px',
+            height: mediaHeight,
+            display: 'grid',
+            placeItems: 'center',
+            overflow: 'hidden',
+            cursor: it.kind === 'photo' ? 'zoom-in' : 'default',
+          }}
+        >
+          {it.kind === 'photo' ? (
+            <PhotoFill fileId={it.fileId} label={it.caption} />
+          ) : (
+            <VideoStage fileId={it.fileId} label={it.caption} />
+          )}
+          <KindBadge
+            kind={it.kind === 'video' ? 'video' : 'photo'}
+            style={{ right: 13, bottom: 13, width: 32, height: 32, borderRadius: '11px 9px 12px 10px' }}
+          />
+        </div>
+
+        {!!it.caption && (
+          <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8, margin: '-4px 0 6px 5px' }}>
+            <Icon name="caption" size={15} stroke={1.7} color={C.quiet} style={{ flex: 'none', marginTop: 2 }} />
+            <div style={{ fontSize: 13, color: C.soft, lineHeight: 1.45, minWidth: 0 }}>{it.caption}</div>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  if (it.kind === 'log') return <LogCard it={it} />;
+
+  if (it.kind === 'poll') {
+    const options = it.pollOptions || [];
+    const total = options.reduce((sum, o) => sum + o.votes.length, 0);
+    return (
+      <div
+        style={{
+          border: `1.5px solid ${C.quiet}`,
+          borderRadius: '17px 12px 16px 13px',
+          background: 'rgba(255,255,255,.55)',
+          padding: 14,
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 8,
+        }}
+      >
+        {options.map((o) => {
+          const mine = o.votes.includes(ME);
+          const pct = total ? Math.round((o.votes.length / total) * 100) : 0;
+          return (
+            <button
+              key={o.id}
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                actions.vote(p.id, it.id, o.id);
+              }}
+              style={{
+                position: 'relative',
+                overflow: 'hidden',
+                textAlign: 'left',
+                border: `1.5px solid ${mine ? C.ink : C.hairline}`,
+                background: 'none',
+                borderRadius: '11px 8px 10px 9px',
+                padding: '10px 12px',
+                cursor: 'pointer',
+                fontFamily: 'inherit',
+                transition: T,
+              }}
+            >
+              <span
+                style={{
+                  position: 'absolute',
+                  left: 0,
+                  top: 0,
+                  bottom: 0,
+                  width: `${pct}%`,
+                  background: C.wash,
+                  transition: `width .35s ${EASE.scribble}`,
+                }}
+              />
+              <span
+                style={{
+                  position: 'relative',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 10,
+                  fontSize: 14,
+                  fontWeight: mine ? 800 : 500,
+                  color: C.ink,
+                }}
+              >
+                {o.text || 'untitled option'}
+                <span style={{ marginLeft: 'auto', fontSize: 13, color: C.soft }}>
+                  {o.votes.length}
+                </span>
+              </span>
+            </button>
+          );
+        })}
+        <div style={{ fontSize: 12, fontWeight: 700, color: C.quiet }}>
+          {total === 1 ? '1 vote' : `${total} votes`} · anyone in {clubById(data, p.clubId)?.name || 'the club'} can vote
+        </div>
+      </div>
+    );
+  }
+
+  if (it.kind === 'link') {
+    const href = it.url || '';
+    return (
+      <Hover
+        as="a"
+        href={href}
+        target="_blank"
+        rel="noreferrer"
+        onClick={(e: MouseEvent) => e.stopPropagation()}
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: 13,
+          border: `1.5px solid ${C.quiet}`,
+          borderRadius: '15px 11px 14px 12px',
+          padding: '14px 16px',
+          background: 'rgba(255,255,255,.55)',
+          transition: `border-color .35s ${EASE.scribble}`,
+          textDecoration: 'none',
+          color: C.ink,
+        }}
+        hoverStyle={{ border: `1.5px solid ${C.ink}` }}
+      >
+        <Icon name="link" size={24} color={C.ink} style={{ flex: 'none' }} />
+        <div style={{ minWidth: 0 }}>
+          <div
+            style={{
+              fontSize: 15,
+              fontWeight: 800,
+              whiteSpace: 'nowrap',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+            }}
+          >
+            {hostOf(href)}
+          </div>
+          <div
+            style={{
+              fontSize: 13,
+              color: C.quiet,
+              whiteSpace: 'nowrap',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+            }}
+          >
+            {href}
+          </div>
+        </div>
+      </Hover>
+    );
+  }
+
+  return <FileRow it={it} />;
+}
+
+function hostOf(href: string): string {
+  try {
+    return new URL(href).host.replace(/^www\./, '');
+  } catch {
+    return href || 'add a link';
+  }
+}
+
+/** an attachment row — "get" writes the real file to disk */
+export function FileRow({ it }: { it: PostItem }) {
+  const { actions } = useFranker();
+  return (
+    <Hover
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        gap: 13,
+        border: `1.5px solid ${C.quiet}`,
+        borderRadius: '15px 11px 14px 12px',
+        padding: '14px 16px',
+        background: 'rgba(255,255,255,.55)',
+        transition: `border-color .35s ${EASE.scribble}`,
+      }}
+      hoverStyle={{ border: `1.5px solid ${C.ink}` }}
+    >
+      <Icon name="file" size={24} color={C.ink} style={{ flex: 'none' }} />
+      <div style={{ minWidth: 0 }}>
+        <div
+          style={{
+            fontSize: 15,
+            fontWeight: 800,
+            whiteSpace: 'nowrap',
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+          }}
+        >
+          {it.fileName}
+        </div>
+        <div style={{ fontSize: 13, color: C.quiet }}>
+          {fileKind(it.fileName || '', it.mime)}
+          {it.fileSize ? ` · ${bytes(it.fileSize)}` : ''}
+        </div>
+      </div>
+      <Hover
+        as="button"
+        type="button"
+        onClick={(e: MouseEvent) => {
+          e.stopPropagation();
+          if (it.fileId) {
+            downloadFile(it.fileId, it.fileName || 'attachment').then(
+              (ok) => !ok && actions.flash('that file is gone'),
+            );
+          }
+        }}
+        style={{
+          marginLeft: 'auto',
+          flex: 'none',
+          display: 'flex',
+          alignItems: 'center',
+          gap: 8,
+          border: `1.5px solid ${C.ink}`,
+          background: 'none',
+          color: C.ink,
+          fontSize: 13,
+          fontWeight: 800,
+          padding: '8px 13px',
+          borderRadius: '11px 8px 10px 9px',
+          cursor: 'pointer',
+          transition: T,
+        }}
+        hoverStyle={{ background: C.ink, color: C.page }}
+      >
+        <Icon name="download" size={15} />
+        get
+      </Hover>
+    </Hover>
+  );
+}
+
+/** the advisor-checked activity log — the reason franker exists */
+export function LogCard({ it }: { it: PostItem }) {
+  return (
+    <div
+      style={{
+        border: `1.5px solid ${C.quiet}`,
+        borderRadius: '17px 12px 16px 13px',
+        background: 'rgba(255,255,255,.55)',
+        overflow: 'hidden',
+      }}
+    >
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: 10,
+          padding: '14px 16px',
+          borderBottom: '1.5px solid rgba(173,173,173,.55)',
+        }}
+      >
+        <Icon name="lines" size={18} color={C.ink} style={{ flex: 'none' }} />
+        <span style={{ fontSize: 15, fontWeight: 800 }}>{it.logTitle || 'activity log'}</span>
+        <span style={{ marginLeft: 'auto', fontSize: 13, color: C.quiet }}>{it.logDate}</span>
+      </div>
+      {(it.logRows || [])
+        .filter((r) => r.k || r.v)
+        .map((r) => (
+          <div
+            key={r.id}
+            style={{
+              display: 'flex',
+              alignItems: 'baseline',
+              gap: 12,
+              padding: '11px 16px',
+              borderBottom: `1px solid ${C.hairlineSoft}`,
+            }}
+          >
+            <span style={{ fontSize: 14, color: C.quiet, minWidth: '38%' }}>{r.k}</span>
+            <span style={{ fontSize: 15, fontWeight: 700 }}>{r.v}</span>
+          </div>
+        ))}
+      {!!it.logSigners && (
+        <div style={{ padding: '12px 16px', fontSize: 13, color: C.quiet }}>{it.logSigners}</div>
+      )}
+    </div>
+  );
+}

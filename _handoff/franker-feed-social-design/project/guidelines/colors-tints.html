@@ -1,0 +1,23 @@
+<!-- @dsCard group="Colors" viewport="700x150" subtitle="depth comes from white tint over the page, never shadow" name="Surface tints" -->
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="../styles.css">
+<style>
+  body { margin:0; padding:18px; background:var(--page); color:var(--text-body);
+         font-family:var(--font-sans); letter-spacing:var(--tracking-tight); }
+  .row { display:flex; gap:14px; align-items:flex-end; flex-wrap:wrap; }
+  .sw { width:104px; }
+  .chip { height:66px; border:1.5px solid var(--border-quiet); }
+  .lbl { font-size:12px; font-weight:700; margin-top:7px; }
+  .val { font-size:11px; color:var(--text-muted); }
+</style></head>
+<body>
+
+<div class="row">
+  <div class="sw"><div class="chip" style="background:var(--tint-1)"></div><div class="lbl">tint 1</div><div class="val">45% · cards</div></div>
+  <div class="sw"><div class="chip" style="background:var(--tint-2)"></div><div class="lbl">tint 2</div><div class="val">60% · raised</div></div>
+  <div class="sw"><div class="chip" style="background:var(--tint-3)"></div><div class="lbl">tint 3</div><div class="val">75% · hover</div></div>
+  <div class="sw"><div class="chip" style="background:var(--tint-4)"></div><div class="lbl">tint 4</div><div class="val">85% · menu hover</div></div>
+  <div class="sw"><div class="chip" style="background:var(--wash)"></div><div class="lbl">wash</div><div class="val">34% alpine · selected</div></div>
+</div>
+</body></html>

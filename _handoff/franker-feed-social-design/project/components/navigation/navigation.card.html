@@ -1,0 +1,38 @@
+<!-- @dsCard group="Components" viewport="700x300" name="Navigation" subtitle="nav rows, feed tabs, club dropdown" -->
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="../../styles.css">
+<script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+<script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<script src="../../_ds_bundle.js"></script>
+<style>body{margin:0;padding:18px;background:var(--page);color:var(--text-body);font-family:var(--font-sans);letter-spacing:var(--tracking-tight)}
+.cols{display:grid;grid-template-columns:230px 1fr;gap:26px}
+.lbl{font-size:11px;font-weight:700;color:var(--text-muted);margin-bottom:8px}</style></head>
+<body><div id="root"></div>
+<script type="text/babel">
+const NS = Object.values(window).find(v => v && typeof v === 'object' && v.NavItem && v.Tabs);
+const { NavItem, Tabs, Dropdown } = NS;
+function Demo() {
+  const [tab, setTab] = React.useState('for you');
+  const [club, setClub] = React.useState('science club');
+  return (
+    <div className="cols">
+      <div>
+        <div className="lbl">nav</div>
+        <NavItem label="feed" icon="feed" active />
+        <NavItem label="clubs" icon="personPlus" radius="b" />
+        <NavItem label="logs" icon="lines" radius="c" />
+      </div>
+      <div>
+        <div className="lbl">tabs</div>
+        <Tabs items={['for you','your clubs']} value={tab} onChange={setTab} />
+        <div className="lbl" style={{marginTop:22}}>dropdown</div>
+        <Dropdown label="posting to" groupLabel="your clubs" avatars value={club}
+          options={['science club','rocketry crew','water watch']} onChange={setClub} />
+      </div>
+    </div>
+  );
+}
+ReactDOM.createRoot(document.getElementById('root')).render(<Demo />);
+</script></body></html>

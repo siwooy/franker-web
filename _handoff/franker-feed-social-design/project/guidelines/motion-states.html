@@ -1,0 +1,24 @@
+<!-- @dsCard group="Motion" viewport="700x170" subtitle="tint for rows, invert for nav, border-step for outlines" name="Hover & press states" -->
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="../styles.css">
+<style>
+  body { margin:0; padding:18px; background:var(--page); color:var(--text-body);
+         font-family:var(--font-sans); letter-spacing:var(--tracking-tight); }
+  .row { display:flex; gap:14px; align-items:flex-end; flex-wrap:wrap; }
+  .sw { width:104px; }
+  .chip { height:66px; border:1.5px solid var(--border-quiet); }
+  .lbl { font-size:12px; font-weight:700; margin-top:7px; }
+  .val { font-size:11px; color:var(--text-muted); }
+</style></head>
+<body>
+
+<div class="row" style="align-items:center">
+  <div style="padding:10px 14px; border-radius:var(--radius-hand-a); background:var(--tint-2); font-weight:800; font-size:15px">row · rest</div>
+  <div style="padding:10px 14px; border-radius:var(--radius-hand-a); background:var(--tint-3); font-weight:800; font-size:15px">row · hover</div>
+  <div style="padding:10px 14px; border-radius:var(--radius-hand-b); background:var(--surface-inverse); color:var(--text-on-inverse); font-weight:800; font-size:15px">nav · hover</div>
+  <div style="padding:9px 13px; border:1.5px solid var(--border-quiet); color:var(--text-muted); border-radius:var(--radius-pill); font-weight:700; font-size:13px">outline · rest</div>
+  <div style="padding:9px 13px; border:1.5px solid var(--border-strong); color:var(--text-strong); border-radius:var(--radius-pill); font-weight:700; font-size:13px">outline · hover</div>
+  <div style="padding:9px 13px; background:var(--state-selected); color:var(--text-strong); border-radius:var(--radius-pill); font-weight:700; font-size:13px">toggled</div>
+</div>
+</body></html>

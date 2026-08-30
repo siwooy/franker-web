@@ -1,0 +1,238 @@
+/* Franker (Drizzly) — page chrome, resets and the two motion set pieces.
+   Everything here is lifted verbatim from the design prototype's <helmet>. */
+@import './styles.css';
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background: var(--page);
+  /* the app shell owns scrolling — the nav, the rail and the header hold still */
+  overflow: hidden;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+#root {
+  min-height: 100vh;
+}
+
+a {
+  color: var(--text-strong);
+  text-decoration: none;
+}
+a:hover {
+  color: var(--text-strong);
+}
+
+textarea,
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+::selection {
+  background: var(--alpine-grey);
+  color: var(--smoky-white);
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--alpine-grey) transparent;
+}
+::-webkit-scrollbar {
+  width: 11px;
+  height: 11px;
+  background: transparent;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--alpine-grey);
+  border: 3px solid var(--smoky-white);
+  border-radius: 7px 5px 6px 5px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--explosive-gray);
+}
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+svg {
+  display: block;
+}
+
+/* ---- scribble skeleton: draws in, holds, gets swiped away from the start ---- */
+@keyframes frankerScribbleDraw {
+  0% {
+    stroke-dashoffset: 100;
+    animation-timing-function: cubic-bezier(0.5, 0.39, 0, 0.96);
+  }
+  52% {
+    stroke-dashoffset: 0;
+    animation-timing-function: linear;
+  }
+  66% {
+    stroke-dashoffset: 0;
+    animation-timing-function: cubic-bezier(0.75, 0.02, 0.36, 1);
+  }
+  100% {
+    stroke-dashoffset: -100;
+  }
+}
+
+@keyframes frankerPostDraw {
+  from {
+    stroke-dashoffset: 100;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes frankerScribbleOut {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes frankerFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* ---- post flight: the button window pans along the pen stroke ---- */
+@keyframes frankerPan {
+  0% {
+    transform: translateX(0);
+    animation-timing-function: cubic-bezier(0.38, 0, 0.62, 1);
+  }
+  18% {
+    transform: translateX(-26px);
+    animation-timing-function: linear;
+  }
+  84% {
+    transform: translateX(-262px);
+    animation-timing-function: cubic-bezier(0.32, 0.36, 0.3, 1);
+  }
+  100% {
+    transform: translateX(-324px);
+  }
+}
+
+@keyframes frankerPenDraw {
+  0% {
+    stroke-dashoffset: 100;
+    animation-timing-function: cubic-bezier(0.38, 0, 0.62, 1);
+  }
+  18% {
+    stroke-dashoffset: 76;
+    animation-timing-function: linear;
+  }
+  84% {
+    stroke-dashoffset: 17;
+    animation-timing-function: cubic-bezier(0.32, 0.36, 0.3, 1);
+  }
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes frankerFly {
+  0% {
+    transform: translate(0, 0) rotate(0deg);
+    opacity: 0;
+    animation-timing-function: linear;
+  }
+  7% {
+    transform: translate(2px, 1px) rotate(4deg);
+    opacity: 1;
+    animation-timing-function: cubic-bezier(0.4, 0.1, 0.7, 0.9);
+  }
+  24% {
+    transform: translate(11px, 4px) rotate(7deg);
+    animation-timing-function: cubic-bezier(0.2, 0.8, 0.4, 1);
+  }
+  44% {
+    transform: translate(26px, -3px) rotate(-7deg);
+    animation-timing-function: cubic-bezier(0.5, 0, 0.6, 1);
+  }
+  62% {
+    transform: translate(45px, -8px) rotate(-4deg);
+    animation-timing-function: cubic-bezier(0.3, 0.6, 0.4, 1);
+  }
+  78% {
+    transform: translate(66px, -16px) rotate(-13deg);
+    animation-timing-function: cubic-bezier(0.4, 0, 0.7, 1);
+  }
+  100% {
+    transform: translate(112px, -36px) rotate(-9deg);
+    opacity: 1;
+  }
+}
+
+@keyframes frankerPosted {
+  from {
+    opacity: 0;
+    transform: translateY(7px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* ---- landing: a second plane dives into the club avatar ---- */
+@keyframes frankerCrash {
+  0% {
+    transform: translate(-28px, -28px) rotate(15deg) scale(0.9);
+    opacity: 0;
+    animation-timing-function: cubic-bezier(0.3, 0, 0.7, 1);
+  }
+  20% {
+    opacity: 1;
+    animation-timing-function: cubic-bezier(0.35, 0, 0.72, 1);
+  }
+  62% {
+    transform: translate(-11px, -12px) rotate(36deg) scale(1);
+    animation-timing-function: cubic-bezier(0.45, 0, 0.8, 1);
+  }
+  88% {
+    transform: translate(0px, 1px) rotate(56deg) scale(0.97);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(3px, 5px) rotate(66deg) scale(0.88);
+    opacity: 0;
+  }
+}
+
+@keyframes frankerImpact {
+  0% {
+    transform: scale(1) rotate(0deg);
+  }
+  26% {
+    transform: scale(1.14) rotate(-5deg);
+  }
+  52% {
+    transform: scale(0.95) rotate(4deg);
+  }
+  78% {
+    transform: scale(1.04) rotate(-2deg);
+  }
+  100% {
+    transform: scale(1) rotate(0deg);
+  }
+}

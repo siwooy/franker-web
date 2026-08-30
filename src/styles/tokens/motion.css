@@ -1,0 +1,33 @@
+:root {
+  /* the brand curve: lazy start, confident middle, lands like a pen stroke */
+  --ease-scribble: cubic-bezier(.5, .39, 0, .96);
+  --ease-glide: cubic-bezier(.3, 0, .35, 1);     /* flight, panning cameras */
+  --ease-settle: cubic-bezier(.4, 0, .3, 1);      /* labels, fades */
+  --ease-impact: cubic-bezier(.34, 1.3, .5, 1);   /* landings, squash */
+
+  --dur-hover: .35s;
+  --dur-draw: .55s;
+  --dur-skeleton: 2.8s;
+  --dur-pen: 1.45s;
+  --dur-flight: .9s;
+
+  --skeleton-stroke: 8px;
+  --scribble-stroke: 3.2px;
+}
+
+@keyframes franker-scribble-draw {
+  0%   { stroke-dashoffset: 100; animation-timing-function: cubic-bezier(.5,.39,0,.96) }
+  52%  { stroke-dashoffset: 0;   animation-timing-function: linear }
+  66%  { stroke-dashoffset: 0;   animation-timing-function: cubic-bezier(.75,.02,.36,1) }
+  100% { stroke-dashoffset: -100 }
+}
+@keyframes franker-draw-in { from { stroke-dashoffset: 100 } to { stroke-dashoffset: 0 } }
+@keyframes franker-fade-in { from { opacity: 0 } to { opacity: 1 } }
+@keyframes franker-fade-out { from { opacity: 1 } to { opacity: 0 } }
+@keyframes franker-impact {
+  0%   { transform: scale(1) rotate(0deg) }
+  26%  { transform: scale(1.14) rotate(-5deg) }
+  52%  { transform: scale(.95) rotate(4deg) }
+  78%  { transform: scale(1.04) rotate(-2deg) }
+  100% { transform: scale(1) rotate(0deg) }
+}

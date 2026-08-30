@@ -1,0 +1,819 @@
+import { useState } from 'react';
+import { Icon } from '@/components/icons/Icon';
+import { KindBadge, PhotoFill, VideoPoster } from '@/components/feed/Media';
+import { PostCard } from '@/components/feed/PostCard';
+import { Avatar } from '@/components/primitives/Avatar';
+import { Btn, EmptyCard, Field, FormCard, Label, TextButton } from '@/components/primitives/Controls';
+import { BANNER_SCRIBBLE } from '@/components/primitives/Scribble';
+import { ME, type PostItem, type ProfileTab } from '@/data/types';
+import { pickFiles, putFile } from '@/lib/files';
+import { bytes, fileKind, handleFor, names, plural, since } from '@/lib/format';
+import { Hover } from '@/lib/hover';
+import { clubById, flat, personById, postsOf, useFranker } from '@/state/store';
+import { C, EASE, T } from '@/styles/theme';
+
+const TABS: { key: ProfileTab; label: string }[] = [
+  { key: 'posts', label: 'posts' },
+  { key: 'replies', label: 'replies' },
+  { key: 'reposts', label: 'reposts' },
+  { key: 'media', label: 'media' },
+];
+
+/** a person or a club — same page, different subject */
+export function ProfileScreen() {
+  const { data, ui, actions } = useFranker();
+  const [editing, setEditing] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  const isClub = ui.profileKind === 'club';
+  const club = isClub ? clubById(data, ui.profileOf) : undefined;
+  const person = isClub ? undefined : personById(data, ui.profileOf);
+  const isMe = !isClub && ui.profileOf === ME;
+  const name = club?.name || person?.name || '';
+  const tab = ui.profileTab;
+
+  if (!club && !person) {
+    return <EmptyCard title="nothing here" note="that club or member no longer exists." />;
+  }
+
+  const onAny = postsOf(data, ui.profileOf, isClub);
+  const worksWith = onAny.reduce<string[]>((acc, p) => {
+    p.personIds.forEach((id) => {
+      if (id !== ui.profileOf && !acc.includes(id)) acc.push(id);
+    });
+    return acc;
+  }, []);
+  const theirClubs = [...new Set(onAny.map((p) => p.clubId))];
+
+  const theirReplies = data.posts.flatMap((p) =>
+    p.comments
+      .filter((k) => k.personId === ui.profileOf)
+      .map((k) => ({
+        id: k.id,
+        text: k.text,
+        createdAt: k.createdAt,
+        clubId: p.clubId,
+        postId: p.id,
+        excerpt: p.text.length > 54 ? p.text.slice(0, 52) + '…' : p.text || 'an attachment',
+      })),
+  );
+
+  const theirReposts = data.posts.filter((p) => p.boosts.includes(ui.profileOf));
+
+  const media = flat(data.posts, ['photo', 'video']);
+  const files = flat(data.posts, ['file']);
+  const belongs = (postClubId: string, people: string[]) =>
+    isClub ? postClubId === ui.profileOf : people.includes(ui.profileOf);
+  const theirMedia = media.filter((x) => belongs(x.post.clubId, x.post.personIds));
+  const theirFiles = files.filter((x) => belongs(x.post.clubId, x.post.personIds));
+
+  const follows = data.follows.includes(ui.profileOf);
+  const clubCount = isClub ? (club?.memberIds.length || 0) : theirClubs.length;
+  const showTiles = tab === 'media' && theirMedia.length + theirFiles.length > 0;
+  const showReplies = tab === 'replies' && theirReplies.length > 0;
+  const listed = tab === 'reposts' ? theirReposts : tab === 'posts' ? onAny : [];
+  const showEmpty =
+    tab === 'media'
+      ? theirMedia.length + theirFiles.length === 0
+      : tab === 'replies'
+        ? theirReplies.length === 0
+        : tab === 'reposts'
+          ? theirReposts.length === 0
+          : onAny.length === 0;
+
+  const pickAvatar = async () => {
+    const [file] = await pickFiles('image/*');
+    if (!file) return;
+    const avatarId = await putFile(file);
+    if (isClub && club) actions.updateClub(club.id, { avatarId });
+    else if (isMe) actions.saveProfile({ avatarId });
+  };
+
+  return (
+    <div>
+      <div
+        style={{
+          height: 132,
+          position: 'relative',
+          overflow: 'hidden',
+          borderBottom: `1px solid ${C.hairline}`,
+        }}
+      >
+        <svg viewBox="0 0 200 60" preserveAspectRatio="none" style={{ width: '100%', height: '100%' }}>
+          <path
+            d={BANNER_SCRIBBLE}
+            fill="none"
+            stroke={C.quiet}
+            strokeWidth={13}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            vectorEffect="non-scaling-stroke"
+            opacity={0.45}
+          />
+        </svg>
+      </div>
+
+      <div style={{ padding: '0 22px 18px' }}>
+        <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
+          <div style={{ position: 'relative', zIndex: 1, marginTop: -42, flex: 'none' }}>
+            <Avatar
+              name={name}
+              club={isClub}
+              fileId={club?.avatarId || person?.avatarId}
+              size={84}
+              radius="26px 20px 24px 22px"
+              border={`3px solid ${C.page}`}
+              bg={isMe || isClub ? C.ink : C.quiet}
+              onClick={isMe || isClub ? pickAvatar : undefined}
+              title={isMe || isClub ? 'change the picture' : name}
+            />
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, paddingTop: 14 }}>
+            <div style={{ position: 'relative' }}>
+              <QuietSquare radius="13px 10px 12px 11px" onClick={() => setMenuOpen((v) => !v)}>
+                <Icon name="dots" size={17} />
+              </QuietSquare>
+              {menuOpen && (
+                <div
+                  style={{
+                    position: 'absolute',
+                    zIndex: 22,
+                    top: 'calc(100% + 7px)',
+                    right: 0,
+                    minWidth: 200,
+                    border: `1.5px solid ${C.quiet}`,
+                    background: C.page,
+                    borderRadius: '15px 11px 14px 12px',
+                    padding: 7,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 2,
+                  }}
+                >
+                  {(isMe || isClub) && (
+                    <MenuRow
+                      onClick={() => {
+                        setMenuOpen(false);
+                        setEditing(true);
+                      }}
+                    >
+                      {isClub ? 'edit club' : 'edit profile'}
+                    </MenuRow>
+                  )}
+                  {isClub && club && (
+                    <MenuRow
+                      onClick={() => {
+                        setMenuOpen(false);
+                        actions.deleteClub(club.id);
+                      }}
+                    >
+                      delete club
+                    </MenuRow>
+                  )}
+                  {isMe && (
+                    <>
+                      <MenuRow
+                        onClick={() => {
+                          setMenuOpen(false);
+                          actions.exportEverything();
+                        }}
+                      >
+                        export my data
+                      </MenuRow>
+                      <MenuRow
+                        onClick={() => {
+                          setMenuOpen(false);
+                          actions.resetEverything();
+                        }}
+                      >
+                        reset everything
+                      </MenuRow>
+                    </>
+                  )}
+                  {!isMe && !isClub && person && (
+                    <MenuRow
+                      onClick={() => {
+                        setMenuOpen(false);
+                        actions.threadWith(person.id);
+                      }}
+                    >
+                      message {person.name.split(' ')[0]}
+                    </MenuRow>
+                  )}
+                </div>
+              )}
+            </div>
+
+            <QuietSquare
+              radius="10px 13px 11px 12px"
+              onClick={() =>
+                isClub && club ? actions.threadForClub(club.id) : person && actions.threadWith(person.id)
+              }
+            >
+              <Icon name="reply" size={17} />
+            </QuietSquare>
+
+            <button
+              type="button"
+              onClick={() => (isMe ? setEditing(true) : actions.toggleFollow(ui.profileOf))}
+              style={{
+                border: `1.5px solid ${C.ink}`,
+                background: isMe || follows ? 'none' : C.ink,
+                color: isMe || follows ? C.ink : C.page,
+                fontSize: 14,
+                fontWeight: 800,
+                padding: '9px 16px',
+                borderRadius: '14px 10px 13px 11px',
+                cursor: 'pointer',
+                transition: T,
+              }}
+            >
+              {isMe ? 'edit profile' : follows ? 'following' : 'follow'}
+            </button>
+          </div>
+        </div>
+
+        {editing ? (
+          <div style={{ marginTop: 12 }}>
+            {isClub && club ? (
+              <ClubForm club={club} onDone={() => setEditing(false)} />
+            ) : (
+              <ProfileForm onDone={() => setEditing(false)} />
+            )}
+          </div>
+        ) : (
+          <div style={{ marginTop: 12, display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div>
+              <div style={{ fontSize: 22, fontWeight: 800 }}>{name}</div>
+              <div style={{ fontSize: 14, color: C.quiet }}>
+                {isClub
+                  ? plural(club?.memberIds.length || 0, 'member', 'members')
+                  : [person?.handle, person?.role].filter(Boolean).join(' · ')}
+              </div>
+            </div>
+
+            {!!person?.bio && (
+              <div style={{ fontSize: 16, lineHeight: 1.5, maxWidth: 440, textWrap: 'pretty' }}>
+                {person.bio}
+              </div>
+            )}
+
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 16,
+                flexWrap: 'wrap',
+                fontSize: 14,
+                color: C.quiet,
+              }}
+            >
+              {!!(club?.where || person?.room) && (
+                <span style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+                  <Icon name="pin" size={16} stroke={2} style={{ flex: 'none' }} />
+                  {club?.where || person?.room}
+                </span>
+              )}
+              <span style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+                <Icon name="calendar" size={16} stroke={2} style={{ flex: 'none' }} />
+                {club ? `club since ${new Date(club.createdAt).getFullYear()}` : person?.joined}
+              </span>
+            </div>
+
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 18,
+                flexWrap: 'wrap',
+                fontSize: 14,
+                color: C.quiet,
+              }}
+            >
+              <Count
+                value={clubCount}
+                word={isClub ? (clubCount === 1 ? 'member' : 'members') : clubCount === 1 ? 'club' : 'clubs'}
+              />
+              <Count value={onAny.length} word={onAny.length === 1 ? 'post' : 'posts'} />
+              <Count value={theirMedia.length + theirFiles.length} word="media & files" />
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
+              <div style={{ display: 'flex', paddingLeft: 6, flex: 'none' }}>
+                {worksWith.slice(0, 2).map((id) => {
+                  const w = personById(data, id);
+                  return (
+                    <Avatar
+                      key={id}
+                      name={w?.name || ''}
+                      fileId={w?.avatarId}
+                      size={20}
+                      radius="8px 6px 9px 7px"
+                      border={`2px solid ${C.page}`}
+                      title={w?.name}
+                      onClick={() => actions.openProfile(id)}
+                      style={{ marginLeft: -6 }}
+                    />
+                  );
+                })}
+              </div>
+              <span style={{ fontSize: 13, color: C.soft }}>
+                {worksWith.length
+                  ? (isClub ? 'posting here: ' : 'works with ') +
+                    names(
+                      worksWith.slice(0, 2).map((id) => personById(data, id)?.name || ''),
+                      Math.max(0, worksWith.length - 2),
+                    )
+                  : 'no posts yet'}
+              </span>
+            </div>
+
+            {isClub && club && <Members clubId={club.id} />}
+          </div>
+        )}
+      </div>
+
+      <div style={{ display: 'flex', borderBottom: `1px solid ${C.hairline}` }}>
+        {TABS.map((t) => {
+          const on = tab === t.key;
+          return (
+            <button
+              key={t.key}
+              type="button"
+              onClick={() => actions.setUi({ profileTab: t.key })}
+              style={{
+                flex: 1,
+                background: 'none',
+                border: 'none',
+                borderBottom: `3px solid ${on ? C.ink : 'rgba(173,173,173,.35)'}`,
+                color: on ? C.ink : C.quiet,
+                fontSize: 15,
+                fontWeight: 800,
+                padding: '12px 0 14px',
+                cursor: 'pointer',
+                transition: T,
+              }}
+            >
+              {t.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {showReplies && (
+        <div>
+          {theirReplies.map((k) => {
+            const c = clubById(data, k.clubId);
+            return (
+              <Hover
+                key={k.id}
+                as="article"
+                onClick={() => actions.openPost(k.postId)}
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: '40px 1fr',
+                  gap: 13,
+                  padding: '18px 22px',
+                  borderBottom: `1px solid ${C.hairline}`,
+                  cursor: 'pointer',
+                  transition: `background .35s ${EASE.scribble}`,
+                }}
+                hoverStyle={{ background: C.tint1 }}
+              >
+                <Avatar
+                  name={name}
+                  fileId={person?.avatarId}
+                  size={40}
+                  radius="14px 11px 15px 12px"
+                />
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, flexWrap: 'wrap' }}>
+                    <span style={{ fontSize: 15, fontWeight: 800 }}>{name}</span>
+                    <span style={{ fontSize: 14, color: C.quiet }}>· {since(k.createdAt)}</span>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 7, marginTop: 3 }}>
+                    <Avatar
+                      name={c?.name || ''}
+                      club
+                      fileId={c?.avatarId}
+                      size={18}
+                      radius="7px 5px 8px 6px"
+                    />
+                    <span
+                      style={{
+                        fontSize: 13,
+                        color: C.quiet,
+                        minWidth: 0,
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      replying to {c?.name} · {k.excerpt}
+                    </span>
+                  </div>
+                  <div style={{ fontSize: 16, lineHeight: 1.5, marginTop: 6, textWrap: 'pretty' }}>
+                    {k.text}
+                  </div>
+                </div>
+              </Hover>
+            );
+          })}
+        </div>
+      )}
+
+      {showTiles && (
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: '1fr 1fr 1fr',
+            gap: 3,
+            background: C.hairline,
+            borderBottom: `1px solid ${C.hairline}`,
+          }}
+        >
+          {theirMedia.concat(theirFiles).map((x, i) => (
+            <Tile
+              key={x.it.id}
+              it={x.it}
+              onOpen={() => {
+                if (x.it.kind === 'file') {
+                  actions.flash(`attachment · ${x.it.fileName}`);
+                  return;
+                }
+                const list = theirMedia.map((y) => ({
+                  itemId: y.it.id,
+                  postId: y.post.id,
+                  clubId: y.post.clubId,
+                  kind: y.it.kind as 'photo' | 'video',
+                  fileId: y.it.fileId,
+                  caption: y.it.caption || '',
+                }));
+                actions.openLightbox(list, Math.min(i, list.length - 1));
+              }}
+            />
+          ))}
+        </div>
+      )}
+
+      {showEmpty && (
+        <EmptyCard
+          title={
+            tab === 'media'
+              ? 'nothing uploaded yet'
+              : tab === 'replies'
+                ? 'no replies yet'
+                : tab === 'reposts'
+                  ? 'nothing shared on yet'
+                  : isMe
+                    ? "you haven't posted yet this term"
+                    : 'nothing posted this term'
+          }
+          note={
+            tab === 'media'
+              ? 'photos, clips and attachments show up here'
+              : tab === 'replies'
+                ? 'comments on club posts show up here'
+                : tab === 'reposts'
+                  ? 'posts shared on show up here'
+                  : 'posts to a club will show up here'
+          }
+        />
+      )}
+
+      {listed.length > 0 && (
+        <div>
+          {listed.map((p) => (
+            <PostCard key={p.id} post={p} />
+          ))}
+          <div style={{ padding: '26px 22px 60px' }} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ---------- editing ---------- */
+
+function ProfileForm({ onDone }: { onDone: () => void }) {
+  const { data, actions } = useFranker();
+  const me = personById(data, ME);
+  const [name, setName] = useState(me?.name || '');
+  const [handle, setHandle] = useState(me?.handle || '');
+  const [role, setRole] = useState(me?.role || '');
+  const [room, setRoom] = useState(me?.room || '');
+  const [bio, setBio] = useState(me?.bio || '');
+
+  const save = () => {
+    if (!name.trim()) return;
+    actions.saveProfile({
+      name: name.trim().toLowerCase(),
+      handle: handle.trim() || handleFor(name),
+      role: role.trim(),
+      room: room.trim(),
+      bio: bio.trim(),
+    });
+    onDone();
+  };
+
+  return (
+    <FormCard>
+      <div style={{ fontSize: 15, fontWeight: 800 }}>edit profile</div>
+      <Label>name</Label>
+      <Field value={name} onChange={(e) => setName(e.target.value)} placeholder="mira okonjo" />
+      <Label>handle</Label>
+      <Field value={handle} onChange={(e) => setHandle(e.target.value)} placeholder="@mira" />
+      <Label>what you do</Label>
+      <Field value={role} onChange={(e) => setRole(e.target.value)} placeholder="year 11 · optics team" />
+      <Label>where to find you</Label>
+      <Field value={room} onChange={(e) => setRoom(e.target.value)} placeholder="lab B · microscope bench" />
+      <Label>bio</Label>
+      <Field value={bio} onChange={(e) => setBio(e.target.value)} placeholder="what you keep working on" />
+      <div style={{ display: 'flex', gap: 8, marginTop: 2 }}>
+        <Btn onClick={save} disabled={!name.trim()}>
+          save
+        </Btn>
+        <TextButton onClick={onDone}>cancel</TextButton>
+      </div>
+    </FormCard>
+  );
+}
+
+function ClubForm({ club, onDone }: { club: { id: string; name: string; where: string }; onDone: () => void }) {
+  const { actions } = useFranker();
+  const [name, setName] = useState(club.name);
+  const [where, setWhere] = useState(club.where);
+
+  const save = () => {
+    if (!name.trim()) return;
+    actions.updateClub(club.id, { name: name.trim().toLowerCase(), where: where.trim() });
+    onDone();
+  };
+
+  return (
+    <FormCard>
+      <div style={{ fontSize: 15, fontWeight: 800 }}>edit club</div>
+      <Label>name</Label>
+      <Field value={name} onChange={(e) => setName(e.target.value)} />
+      <Label>where and when it meets</Label>
+      <Field value={where} onChange={(e) => setWhere(e.target.value)} />
+      <div style={{ display: 'flex', gap: 8, marginTop: 2 }}>
+        <Btn onClick={save} disabled={!name.trim()}>
+          save
+        </Btn>
+        <TextButton onClick={onDone}>cancel</TextButton>
+      </div>
+    </FormCard>
+  );
+}
+
+/** the club's roster — the people you can credit on a post */
+function Members({ clubId }: { clubId: string }) {
+  const { data, actions } = useFranker();
+  const club = clubById(data, clubId);
+  const [adding, setAdding] = useState(false);
+  const [name, setName] = useState('');
+  if (!club) return null;
+
+  const add = () => {
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    actions.addMember(clubId, trimmed.toLowerCase());
+    setName('');
+    setAdding(false);
+  };
+
+  return (
+    <div
+      style={{
+        border: `1.5px solid ${C.hairline}`,
+        borderRadius: '15px 11px 14px 12px',
+        padding: 12,
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 6,
+      }}
+    >
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '2px 2px 4px' }}>
+        <div style={{ fontSize: 12, fontWeight: 700, color: C.quiet }}>members</div>
+        <TextButton style={{ marginLeft: 'auto' }} onClick={() => setAdding((v) => !v)}>
+          {adding ? 'cancel' : 'add member'}
+        </TextButton>
+      </div>
+
+      {adding && (
+        <div style={{ display: 'flex', gap: 8, paddingBottom: 4 }}>
+          <Field
+            autoFocus
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && add()}
+            placeholder="their name"
+            style={{ padding: '9px 12px' }}
+          />
+          <Btn size="sm" onClick={add} disabled={!name.trim()}>
+            add
+          </Btn>
+        </div>
+      )}
+
+      {club.memberIds.map((id) => {
+        const m = personById(data, id);
+        if (!m) return null;
+        return (
+          <div key={id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '5px 2px' }}>
+            <Avatar
+              name={m.name}
+              fileId={m.avatarId}
+              size={26}
+              radius="10px 8px 11px 9px"
+              title={m.name}
+              onClick={() => actions.openProfile(m.id)}
+            />
+            <Hover
+              as="button"
+              type="button"
+              onClick={() => actions.openProfile(m.id)}
+              style={{
+                flex: 1,
+                minWidth: 0,
+                textAlign: 'left',
+                border: 'none',
+                background: 'none',
+                padding: 0,
+                fontFamily: 'inherit',
+                fontSize: 14,
+                fontWeight: 700,
+                color: C.ink,
+                cursor: 'pointer',
+                transition: `color .35s ${EASE.scribble}`,
+              }}
+              hoverStyle={{ color: C.soft }}
+            >
+              {m.name}
+              {id === ME && <span style={{ color: C.quiet, fontWeight: 400 }}> · you</span>}
+            </Hover>
+            {id !== ME && (
+              <TextButton onClick={() => actions.removeMember(clubId, id)}>remove</TextButton>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/* ---------- bits ---------- */
+
+function Count({ value, word }: { value: number; word: string }) {
+  return (
+    <span style={{ whiteSpace: 'nowrap' }}>
+      <strong style={{ color: C.ink, fontWeight: 800 }}>{value}</strong> {word}
+    </span>
+  );
+}
+
+function MenuRow({ children, onClick }: { children: React.ReactNode; onClick: () => void }) {
+  return (
+    <Hover
+      as="button"
+      type="button"
+      onClick={onClick}
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        gap: 10,
+        textAlign: 'left',
+        border: 'none',
+        background: 'none',
+        color: C.ink,
+        fontFamily: 'inherit',
+        fontSize: 14,
+        fontWeight: 600,
+        padding: '9px 10px',
+        borderRadius: '11px 8px 10px 9px',
+        cursor: 'pointer',
+        transition: `background .3s ${EASE.scribble}`,
+      }}
+      hoverStyle={{ background: C.tint4 }}
+    >
+      {children}
+    </Hover>
+  );
+}
+
+function QuietSquare({
+  children,
+  radius,
+  onClick,
+}: {
+  children: React.ReactNode;
+  radius: string;
+  onClick?: () => void;
+}) {
+  return (
+    <Hover
+      as="button"
+      type="button"
+      onClick={onClick}
+      style={{
+        display: 'grid',
+        placeItems: 'center',
+        width: 36,
+        height: 36,
+        border: `1.5px solid ${C.quiet}`,
+        background: 'none',
+        color: C.quiet,
+        borderRadius: radius,
+        cursor: 'pointer',
+        transition: T,
+      }}
+      hoverStyle={{ border: `1.5px solid ${C.ink}`, color: C.ink }}
+    >
+      {children}
+    </Hover>
+  );
+}
+
+function Tile({ it, onOpen }: { it: PostItem; onOpen: () => void }) {
+  const label = it.kind === 'file' ? it.fileName : it.caption;
+  return (
+    <Hover
+      onClick={onOpen}
+      title={label}
+      style={{
+        position: 'relative',
+        height: 172,
+        background: C.page,
+        overflow: 'hidden',
+        display: 'grid',
+        placeItems: 'center',
+        cursor: 'pointer',
+        transition: `opacity .35s ${EASE.scribble}`,
+      }}
+      hoverStyle={{ opacity: 0.84 }}
+    >
+      {it.kind === 'photo' && <PhotoFill fileId={it.fileId} label={label} />}
+      {it.kind === 'video' && <VideoPoster fileId={it.fileId} label={label} />}
+
+      {it.kind === 'file' && (
+        <div
+          style={{
+            position: 'absolute',
+            left: 0,
+            top: 0,
+            width: '100%',
+            height: '100%',
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 9,
+            padding: 16,
+            background: 'rgba(255,255,255,.5)',
+          }}
+        >
+          <Icon name="file" size={30} stroke={1.9} color={C.ink} />
+          <div
+            style={{
+              fontSize: 13,
+              fontWeight: 800,
+              color: C.ink,
+              textAlign: 'center',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              whiteSpace: 'nowrap',
+              maxWidth: '100%',
+            }}
+          >
+            {it.fileName}
+          </div>
+          <div style={{ fontSize: 11, fontWeight: 700, color: C.quiet, textAlign: 'center' }}>
+            {fileKind(it.fileName || '', it.mime)}
+            {it.fileSize ? ` · ${bytes(it.fileSize)}` : ''}
+          </div>
+        </div>
+      )}
+
+      {it.kind === 'video' && (
+        <div
+          style={{
+            position: 'relative',
+            width: 48,
+            height: 48,
+            border: `2.5px solid ${C.ink}`,
+            borderRadius: '26px 22px 25px 23px',
+            background: C.page,
+            display: 'grid',
+            placeItems: 'center',
+          }}
+        >
+          <Icon name="play" size={20} stroke={1.9} color={C.ink} />
+        </div>
+      )}
+
+      {it.kind !== 'file' && <KindBadge kind={it.kind === 'video' ? 'video' : 'photo'} />}
+    </Hover>
+  );
+}

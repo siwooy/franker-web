@@ -1,0 +1,172 @@
+import { Icon } from '@/components/icons/Icon';
+import { Avatar } from '@/components/primitives/Avatar';
+import { ME, type Screen } from '@/data/types';
+import { openTodoCount, unreadTotal } from '@/lib/derive';
+import { plural } from '@/lib/format';
+import { Hover } from '@/lib/hover';
+import { personById, useFranker } from '@/state/store';
+import { C, EASE, T } from '@/styles/theme';
+import { NAV, activeNavKey } from './nav-model';
+
+interface NavRailProps {
+  /** icon-only rail: under 1180px, or any time messages needs the width */
+  compact: boolean;
+  /** tightens to 18px under 900px */
+  gap: number;
+}
+
+export function NavRail({ compact, gap }: NavRailProps) {
+  const { data, ui, actions } = useFranker();
+  const active = activeNavKey(ui.screen);
+  const label = compact ? 'none' : 'block';
+  const me = personById(data, ME);
+  const unread = unreadTotal(data);
+  const todos = openTodoCount(data);
+
+  return (
+    <nav
+      style={{
+        display: 'flex',
+        width: compact ? 78 : 270,
+        flex: 'none',
+        padding: compact ? '24px 12px 26px' : '24px 24px 26px 28px',
+        flexDirection: 'column',
+        gap,
+        height: '100%',
+        borderRight: `1px solid ${C.hairline}`,
+        alignItems: compact ? 'center' : 'stretch',
+        overflowY: 'auto',
+        overflowX: 'hidden',
+      }}
+    >
+      <a
+        href="#"
+        title="franker"
+        style={{ display: 'block', padding: '6px 4px', flex: 'none' }}
+        onClick={(e) => {
+          e.preventDefault();
+          actions.go('feed');
+        }}
+      >
+        <img src="/logo-mark.png" alt="franker" style={{ display: label, height: 42, width: 'auto' }} />
+        <img
+          src="/logo-f.png"
+          alt="franker"
+          style={{ display: compact ? 'block' : 'none', height: 44, width: 44 }}
+        />
+      </a>
+
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 2, marginTop: -6, flex: 'none' }}>
+        {NAV.map((item) => {
+          const dot =
+            item.key === 'messages' ? unread > 0 : item.key === 'todo' ? todos > 0 : false;
+          return (
+            <Hover
+              key={item.key}
+              as="a"
+              href="#"
+              onClick={(e: React.MouseEvent) => {
+                e.preventDefault();
+                if (item.key === 'you') actions.openProfile(ME);
+                else actions.go(item.key as Screen);
+              }}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 13,
+                fontSize: 20,
+                fontWeight: active === item.key ? 800 : 400,
+                padding: '10px 12px',
+                borderRadius: item.radius,
+                background: active === item.key ? C.tint2 : 'none',
+                color: C.ink,
+                textDecoration: 'none',
+                transition: T,
+              }}
+              hoverStyle={{ background: C.ink, color: C.page }}
+            >
+              <span style={{ position: 'relative', display: 'grid', placeItems: 'center', flex: 'none' }}>
+                <Icon name={item.icon} size={21} stroke={2.05} />
+                {dot && (
+                  <span
+                    style={{
+                      position: 'absolute',
+                      top: -2,
+                      right: -3,
+                      width: 8,
+                      height: 8,
+                      background: 'currentColor',
+                      border: `1.5px solid ${C.page}`,
+                      borderRadius: '4px 3px 4px 3px',
+                    }}
+                  />
+                )}
+              </span>
+              <span style={{ display: label }}>{item.label}</span>
+            </Hover>
+          );
+        })}
+      </div>
+
+      <Hover
+        as="button"
+        type="button"
+        onClick={actions.goPost}
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: 10,
+          flex: 'none',
+          border: `2px solid ${C.ink}`,
+          background: C.ink,
+          color: C.page,
+          fontSize: 17,
+          fontWeight: 800,
+          padding: '13px 18px',
+          borderRadius: '16px 11px 15px 12px',
+          cursor: 'pointer',
+          transition: T,
+        }}
+        hoverStyle={{ background: C.page, color: C.ink }}
+      >
+        <Icon name="pen" size={19} stroke={2} />
+        <span style={{ display: label }}>post</span>
+      </Hover>
+
+      <Hover
+        onClick={() => actions.openProfile(ME)}
+        style={{
+          marginTop: 'auto',
+          display: 'flex',
+          alignItems: 'center',
+          gap: 12,
+          flex: 'none',
+          padding: '10px 12px',
+          borderRadius: '14px 10px 12px 13px',
+          cursor: 'pointer',
+          transition: `background .35s ${EASE.scribble}`,
+        }}
+        hoverStyle={{ background: C.tint2 }}
+      >
+        <Avatar name={me?.name || 'you'} fileId={me?.avatarId} size={38} radius="13px 10px 14px 11px" />
+        <div style={{ minWidth: 0, display: label }}>
+          <div
+            style={{
+              fontSize: 15,
+              fontWeight: 800,
+              whiteSpace: 'nowrap',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+            }}
+          >
+            {me?.name}
+          </div>
+          <div style={{ fontSize: 13, color: C.quiet }}>
+            {me?.handle} · {plural(data.follows.filter((f) => data.clubs.some((c) => c.id === f)).length, 'club', 'clubs')}
+          </div>
+        </div>
+      </Hover>
+    </nav>
+  );
+}

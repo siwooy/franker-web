@@ -1,0 +1,27 @@
+<!-- @dsCard group="Components" viewport="700x230" name="Slider" subtitle="hand-drawn track, tilting thumb" -->
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="../../styles.css">
+<script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+<script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<script src="../../_ds_bundle.js"></script>
+<style>body{margin:0;padding:22px;background:var(--page);color:var(--text-body);font-family:var(--font-sans);letter-spacing:var(--tracking-tight)}
+.stack{display:flex;flex-direction:column;gap:26px;max-width:420px}</style></head>
+<body><div id="root"></div>
+<script type="text/babel">
+const NS = Object.values(window).find(v => v && typeof v === 'object' && v.Slider);
+const { Slider } = NS;
+function Demo() {
+  const [cols, setCols] = React.useState(4);
+  const [pos, setPos] = React.useState(18);
+  return (
+    <div className="stack">
+      <Slider label="tiles per row" min={2} max={6} value={cols} valueLabel={String(cols)} onChange={setCols} />
+      <Slider min={0} max={42} value={pos} valueLabel={'0:' + String(pos).padStart(2,'0') + ' / 0:42'} onChange={setPos} />
+      <Slider label="disabled" value={30} disabled />
+    </div>
+  );
+}
+ReactDOM.createRoot(document.getElementById('root')).render(<Demo />);
+</script></body></html>

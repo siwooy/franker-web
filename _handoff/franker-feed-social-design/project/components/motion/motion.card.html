@@ -1,0 +1,23 @@
+<!-- @dsCard group="Components" viewport="700x150" name="Motion" subtitle="post-flight button; skeletons live in their own card" -->
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="../../styles.css">
+<script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+<script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<script src="../../_ds_bundle.js"></script>
+<style>body{margin:0;padding:18px;background:var(--page);color:var(--text-body);font-family:var(--font-sans);letter-spacing:var(--tracking-tight)}
+.row{display:flex;gap:16px;align-items:center}
+.val{font-size:11px;color:var(--text-muted);max-width:330px;line-height:1.6}</style></head>
+<body><div id="root"></div>
+<script type="text/babel">
+const NS = Object.values(window).find(v => v && typeof v === 'object' && v.PlaneButton);
+const { PlaneButton } = NS;
+ReactDOM.createRoot(document.getElementById('root')).render(
+  <div className="row">
+    <PlaneButton onPost={() => {}} />
+    <PlaneButton disabled />
+    <div className="val">press it: decaying sine wave draws while the window pans, the plane detaches from the pen head and climbs out, then "posted" lands.</div>
+  </div>
+);
+</script></body></html>
