@@ -1,0 +1,28 @@
+graph LR
+  DEV["laptop<br/>franker-web repo"]
+  GH["GitHub<br/>siwooy/franker-web<br/>private"]
+  KEY{{"read-only<br/>deploy key"}}
+  REPO["/srv/franker/repo<br/>checkout on the box"]
+  DEPLOY["infra/scripts/deploy.sh"]
+  PREP["prepare.sh<br/>docker, caddy, node<br/>firewall, swap"]
+  BOOT["bootstrap.sh"]
+  UP["supabase/supabase<br/>pinned commit"]
+  PATCH["patch-compose.py<br/>ports to 127.0.0.1<br/>drop analytics"]
+  MIG["migrate.sh<br/>migrations 0001-0004<br/>once each, tracked"]
+  BUILD["npm ci && npm run build"]
+  WWW["/srv/franker/www"]
+  BACKUP["backup.sh nightly 03:12"]
+  OSS[("OCI Object Storage<br/>instance principal<br/>no keys on box")]
+
+  DEV -->|"git push"| GH
+  GH -.->|"git pull"| REPO
+  KEY -.-> REPO
+  REPO --> DEPLOY
+  DEPLOY -->|"first run only"| PREP
+  DEPLOY --> BOOT
+  DEPLOY --> BUILD
+  BOOT -->|"sparse clone"| UP
+  BOOT --> PATCH
+  BOOT -->|"docker compose up"| MIG
+  BUILD -->|"rsync dist"| WWW
+  BACKUP -->|"pg_dump + storage tar"| OSS

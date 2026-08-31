@@ -134,8 +134,12 @@ export function NavRail({ compact, gap }: NavRailProps) {
         <span style={{ display: label }}>post</span>
       </Hover>
 
+      {/* Signed out this is the only standing invitation to say who you are —
+          everything else waits until you try to do something. */}
       <Hover
-        onClick={() => actions.openProfile(ME)}
+        onClick={() =>
+          me ? actions.openProfile(ME) : actions.setUi({ setupOpen: true, setupReason: '' })
+        }
         style={{
           marginTop: 'auto',
           display: 'flex',
@@ -160,10 +164,12 @@ export function NavRail({ compact, gap }: NavRailProps) {
               textOverflow: 'ellipsis',
             }}
           >
-            {me?.name}
+            {me?.name || 'looking around'}
           </div>
           <div style={{ fontSize: 13, color: C.quietText }}>
-            {me?.handle} · {plural(data.follows.filter((f) => data.clubs.some((c) => c.id === f)).length, 'club', 'clubs')}
+            {me
+              ? `${me.handle} · ${plural(data.follows.filter((f) => data.clubs.some((c) => c.id === f)).length, 'club', 'clubs')}`
+              : 'say who you are'}
           </div>
         </div>
       </Hover>
