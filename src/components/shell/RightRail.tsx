@@ -241,8 +241,10 @@ function NewSession({ onDone }: { onDone: () => void }) {
 
   const add = () => {
     if (!what.trim() || !clubId) return;
-    actions.addSession({ clubId, what: what.trim(), when: when.trim(), note: note.trim() });
-    onDone();
+    actions.requireMe('add something coming up', () => {
+      actions.addSession({ clubId, what: what.trim(), when: when.trim(), note: note.trim() });
+      onDone();
+    });
   };
 
   return (

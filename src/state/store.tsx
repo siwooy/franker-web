@@ -77,6 +77,11 @@ export interface UiState {
   query: string;
   todoDraft: string;
   todoClub: ID | null;
+
+  /** the "who are you?" sheet — opened by trying to do something, not by arriving */
+  setupOpen: boolean;
+  /** what the sheet is standing in the way of, so the copy can say so */
+  setupReason: string;
 }
 
 const initialUi: UiState = {
@@ -111,6 +116,8 @@ const initialUi: UiState = {
   query: '',
   todoDraft: '',
   todoClub: null,
+  setupOpen: false,
+  setupReason: '',
 };
 
 /* ---------- selectors ---------- */
@@ -238,6 +245,11 @@ export interface FrankerActions {
   closeThread: () => void;
   threadWith: (personId: ID) => void;
   threadForClub: (clubId: ID) => void;
+
+  /** run something that needs a profile, asking for one first if there isn't one */
+  requireMe: (reason: string, run: () => void) => void;
+  /** dismiss the setup sheet and drop whatever it was standing in the way of */
+  closeSetup: () => void;
   sendMsg: () => void;
   stageMsg: (media: MessageMedia) => void;
   unstageMsg: (fileId: ID) => void;
@@ -303,6 +315,8 @@ export function FrankerProvider({
 
   const composerRef = useRef<HTMLTextAreaElement | null>(null);
   const replyRef = useRef<HTMLInputElement | null>(null);
+  /** the write that was interrupted by the setup sheet, waiting for a profile */
+  const pendingRef = useRef<(() => void) | null>(null);
   const vw = useViewportWidth();
 
   const timers = useRef<{ toast?: number; post?: number; land?: number; drop?: number; save?: number }>({});
@@ -382,7 +396,22 @@ export function FrankerProvider({
       return thread.id;
     };
 
-    return {
+    /**
+     * Anything that writes needs to know who you are. Rather than walling off
+     * the whole app at boot, the call queues itself, the "who are you?" sheet
+     * opens saying what it is standing in the way of, and the queued call runs
+     * itself once the profile exists (see the effect below the memo).
+     */
+    const gate = (reason: string, run: () => void) => {
+      if (dataRef.current.people.some((p) => p.id === ME)) {
+        run();
+        return;
+      }
+      pendingRef.current = run;
+      setUi({ setupOpen: true, setupReason: reason });
+    };
+
+    const base: FrankerActions = {
       setUi,
       updateUi,
 
@@ -405,7 +434,10 @@ export function FrankerProvider({
         setUi({ clubMenu: false, contributors: [] });
       },
 
-      saveProfile: (patch) =>
+      saveProfile: (patch) => {
+        /* closing here rather than in the sheet keeps the queued write alive —
+           closeSetup() drops it, this does not */
+        setUi({ setupOpen: false, setupReason: '' });
         patchData((d) => {
           const existing = personById(d, ME);
           const now = Date.now();
@@ -422,7 +454,8 @@ export function FrankerProvider({
           return {
             people: existing ? d.people.map((p) => (p.id === ME ? next : p)) : [next, ...d.people],
           };
-        }),
+        });
+      },
 
       createClub: ({ name, where, avatarId }) => {
         const club: Club = {
@@ -709,8 +742,66 @@ export function FrankerProvider({
           setUi_({ ...initialUi });
         });
       },
+
+      requireMe: (reason, run) => gate(reason, run),
+      closeSetup: () => {
+        pendingRef.current = null;
+        setUi({ setupOpen: false, setupReason: '' });
+      },
     };
+
+    /* Reading, searching, opening a post and drafting all work signed out.
+       These are the ones that put your name on something. */
+    const NEEDS_ME: Partial<Record<keyof FrankerActions, string>> = {
+      publish: 'post this',
+      toggleLike: 'like a post',
+      toggleBoost: 'boost a post',
+      deletePost: 'delete a post',
+      sendReply: 'reply',
+      toggleCommentLike: 'like a reply',
+      vote: 'vote',
+      toggleFollow: 'follow a club',
+      updateClub: 'edit a club',
+      deleteClub: 'delete a club',
+      removeMember: 'remove a member',
+      threadWith: 'send a message',
+      threadForClub: 'open a club room',
+      sendMsg: 'send a message',
+      shareTo: 'share a post',
+      addTodo: 'add a todo',
+      toggleTodo: 'check something off',
+      removeTodo: 'remove a todo',
+      removeSession: 'remove something coming up',
+    };
+
+    /* createClub, addMember and addSession are deliberately NOT in that list.
+       Their forms close themselves after calling, so gating them here would
+       tear the form down while the sheet is still asking for a name and lose
+       what was typed. They call requireMe() at the call site instead, with the
+       teardown inside the queued closure. */
+
+    for (const [key, reason] of Object.entries(NEEDS_ME)) {
+      const k = key as keyof FrankerActions;
+      const original = base[k] as (...args: never[]) => unknown;
+      // the wrapper keeps the original signature; only the timing changes
+      (base as unknown as Record<string, unknown>)[k] = (...args: never[]) =>
+        gate(reason, () => {
+          original(...args);
+        });
+    }
+
+    return base;
   }, []);
+
+  /* The queued call runs on the render after the profile lands, so it reads
+     fresh data rather than the state we were holding when it was blocked. */
+  useEffect(() => {
+    if (!pendingRef.current) return;
+    if (!data.people.some((p) => p.id === ME)) return;
+    const run = pendingRef.current;
+    pendingRef.current = null;
+    run();
+  }, [data.people]);
 
   /* menus close when you click anywhere outside their own box */
   useEffect(() => {

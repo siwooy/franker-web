@@ -579,9 +579,11 @@ function Members({ clubId }: { clubId: string }) {
   const add = () => {
     const trimmed = name.trim();
     if (!trimmed) return;
-    actions.addMember(clubId, trimmed.toLowerCase());
-    setName('');
-    setAdding(false);
+    actions.requireMe('add a member', () => {
+      actions.addMember(clubId, trimmed.toLowerCase());
+      setName('');
+      setAdding(false);
+    });
   };
 
   return (

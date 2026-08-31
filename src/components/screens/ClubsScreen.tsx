@@ -74,8 +74,11 @@ function NewClubForm({ onDone }: { onDone: () => void }) {
   const create = () => {
     const trimmed = name.trim();
     if (!trimmed) return;
-    actions.createClub({ name: trimmed.toLowerCase(), where: where.trim(), avatarId });
-    onDone();
+    /* the form stays open, with what you typed, until this actually runs */
+    actions.requireMe('make a club', () => {
+      actions.createClub({ name: trimmed.toLowerCase(), where: where.trim(), avatarId });
+      onDone();
+    });
   };
 
   return (

@@ -1,0 +1,37 @@
+graph LR
+  subgraph internet["PUBLIC INTERNET"]
+    BROWSER["browser<br/>React 19 + Vite SPA"]
+  end
+
+  subgraph box["OCI Ampere box, london"]
+    subgraph edge["public listener, ports 80+443"]
+      CADDY["Caddy<br/>TLS via Let's Encrypt"]
+      WWW["/srv/franker/www<br/>built static app"]
+    end
+
+    subgraph loopback["localhost only, ssh to reach"]
+      KONG["Kong gateway<br/>:8000"]
+      AUTH["GoTrue<br/>auth + username signup"]
+      REST["PostgREST"]
+      RT["Realtime"]
+      STORE["storage-api"]
+      STUDIO["Studio :3000<br/>ssh tunnel only"]
+      PG[("Postgres<br/>18 tables, RLS on all")]
+      BUCKETS["buckets<br/>avatars public<br/>media school-wide<br/>dm-media thread only"]
+    end
+  end
+
+  BROWSER -->|"https franker.club"| CADDY
+  BROWSER -->|"https api.franker.club"| CADDY
+  CADDY -->|"file server + SPA fallback"| WWW
+  CADDY -->|"reverse proxy"| KONG
+  KONG --> AUTH
+  KONG --> REST
+  KONG --> RT
+  KONG --> STORE
+  AUTH -->|"insert trigger<br/>makes profile"| PG
+  REST -->|"every query<br/>filtered by RLS"| PG
+  RT -->|"logical replication"| PG
+  STORE --> BUCKETS
+  STORE -->|"policies live in<br/>storage.objects"| PG
+  STUDIO --> PG

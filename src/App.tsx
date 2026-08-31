@@ -14,8 +14,7 @@ import { NavRail } from '@/components/shell/NavRail';
 import { PhoneTabBar, PhoneTopBar } from '@/components/shell/PhoneBars';
 import { RightRail } from '@/components/shell/RightRail';
 import { ScreenHeader } from '@/components/shell/ScreenHeader';
-import { ME } from '@/data/types';
-import { FrankerProvider, personById, useFranker, type FrankerProps } from '@/state/store';
+import { FrankerProvider, useFranker, type FrankerProps } from '@/state/store';
 import { C, FONT } from '@/styles/theme';
 
 export default function App(props: FrankerProps) {
@@ -34,7 +33,6 @@ export default function App(props: FrankerProps) {
  */
 function Franker() {
   const { data, ui, props, actions, vw } = useFranker();
-  const me = personById(data, ME);
   const screen = ui.screen;
 
   /* a copied post link opens that post */
@@ -47,8 +45,9 @@ function Franker() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  if (!me) return <SetupScreen />;
-
+  /* No wall here on purpose. You can read the feed, open a club, look at the
+     gallery and search without saying who you are; the sheet appears the first
+     time you try to put your name on something. */
   const phone = vw < 720;
   const wide = screen === 'messages' && !phone;
   const compact = vw < 1180 || screen === 'messages';
@@ -117,6 +116,7 @@ function Franker() {
       <ShareSheet />
       <Lightbox />
       <Toast />
+      {ui.setupOpen && <SetupScreen />}
       {phone && <PhoneTabBar />}
     </div>
   );
