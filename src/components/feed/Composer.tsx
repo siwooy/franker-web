@@ -393,9 +393,15 @@ export function Composer() {
           </div>
 
           <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 14 }}>
-            <span style={{ fontSize: 13, fontWeight: 700, color: left < 0 ? C.ink : C.quietText }}>
-              {ui.draft.length ? String(left) : '280'}
-            </span>
+            {/* A bare "280" sitting next to the post button answered a question
+                nobody had asked and stopped saying anything useful the moment
+                you started typing. It stays out of the way until the limit is
+                close, then says what it is. */}
+            {left <= 40 && (
+              <span style={{ fontSize: 13, fontWeight: 700, color: left < 0 ? C.ink : C.quietText }}>
+                {left < 0 ? `${-left} over` : `${left} left`}
+              </span>
+            )}
             <button
               type="button"
               onClick={actions.publish}
