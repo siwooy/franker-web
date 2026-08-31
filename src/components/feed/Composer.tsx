@@ -338,6 +338,7 @@ export function Composer() {
                   fontSize: 13,
                   fontWeight: 700,
                   padding: '7px 11px',
+                  minHeight: 44,
                   borderRadius: '9px 11px 10px 8px',
                   cursor: 'pointer',
                   transition: T,
@@ -476,6 +477,9 @@ function AttachButton({
         fontSize: 13,
         fontWeight: 700,
         padding: '7px 11px',
+        /* "hit targets never go below 44px" is the system's own rule, and every
+           attachment chip was landing at 34. */
+        minHeight: 44,
         borderRadius: radius,
         cursor: 'pointer',
         transition: T,

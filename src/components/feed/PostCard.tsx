@@ -572,6 +572,9 @@ const actionBtn = {
   fontSize: 13,
   fontWeight: 700,
   padding: '7px 10px',
+  /* reply, boost, like and share are the most-tapped controls in the app and
+     were 32px tall. The system's floor is 44. */
+  minHeight: 44,
   cursor: 'pointer',
   transition: T,
 } as const;
