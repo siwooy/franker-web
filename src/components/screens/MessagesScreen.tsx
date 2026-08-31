@@ -44,7 +44,7 @@ export function MessagesScreen({ phone }: { phone: boolean }) {
               borderBottom: `1px solid ${C.hairline}`,
             }}
           >
-            <div style={{ fontSize: 12, fontWeight: 700, color: C.quiet }}>
+            <div style={{ fontSize: 12, fontWeight: 700, color: C.quietText }}>
               {threads.length ? plural(threads.length, 'chat', 'chats') : 'no chats yet'}
             </div>
             <TextButton
@@ -62,7 +62,7 @@ export function MessagesScreen({ phone }: { phone: boolean }) {
           ))}
 
           {!threads.length && !ui.newChatOpen && (
-            <div style={{ padding: '18px 16px', fontSize: 13, color: C.quiet, lineHeight: 1.5 }}>
+            <div style={{ padding: '18px 16px', fontSize: 13, color: C.quietText, lineHeight: 1.5 }}>
               start a chat with someone in your clubs, or open a club room.
             </div>
           )}
@@ -80,7 +80,7 @@ export function MessagesScreen({ phone }: { phone: boolean }) {
               style={{ margin: '0 auto 12px' }}
             />
             <div style={{ fontSize: 15, fontWeight: 800 }}>pick a chat</div>
-            <div style={{ fontSize: 13, color: C.quiet, marginTop: 4 }}>
+            <div style={{ fontSize: 13, color: C.quietText, marginTop: 4 }}>
               your dms and club rooms are on the left
             </div>
           </div>
@@ -102,7 +102,7 @@ export function MessagesScreen({ phone }: { phone: boolean }) {
             }}
           >
             {active.msgs.length === 0 && (
-              <div style={{ fontSize: 13, color: C.quiet, textAlign: 'center', padding: 24 }}>
+              <div style={{ fontSize: 13, color: C.quietText, textAlign: 'center', padding: 24 }}>
                 nothing said yet.
               </div>
             )}
@@ -159,7 +159,7 @@ function NewChat() {
 
   if (!people.length && !clubs.length) {
     return (
-      <div style={{ padding: '14px 16px', fontSize: 13, color: C.quiet, lineHeight: 1.5 }}>
+      <div style={{ padding: '14px 16px', fontSize: 13, color: C.quietText, lineHeight: 1.5 }}>
         make a club and add members first — they're who you can message.
       </div>
     );
@@ -192,7 +192,7 @@ function NewChat() {
 
 function PickerLabel({ children }: { children: React.ReactNode }) {
   return (
-    <div style={{ padding: '7px 6px 5px', fontSize: 12, fontWeight: 700, color: C.quiet }}>
+    <div style={{ padding: '7px 6px 5px', fontSize: 12, fontWeight: 700, color: C.quietText }}>
       {children}
     </div>
   );
@@ -311,7 +311,7 @@ function ThreadRow({ thread: t, phone }: { thread: Thread; phone: boolean }) {
               club
             </span>
           )}
-          <span style={{ fontSize: 13, color: C.quiet, marginLeft: 'auto', flex: 'none' }}>
+          <span style={{ fontSize: 13, color: C.quietText, marginLeft: 'auto', flex: 'none' }}>
             {last ? since(last.createdAt) : ''}
           </span>
           {unread && (
@@ -346,7 +346,7 @@ function ThreadRow({ thread: t, phone }: { thread: Thread; phone: boolean }) {
             display: phone ? 'block' : 'none',
             fontSize: 12,
             fontWeight: 700,
-            color: C.quiet,
+            color: C.quietText,
             marginTop: 5,
           }}
         >
@@ -408,7 +408,7 @@ function ThreadHeader({ thread: t, phone }: { thread: Thread; phone: boolean }) 
       />
       <div style={{ minWidth: 0 }}>
         <div style={{ fontSize: 16, fontWeight: 800 }}>{name}</div>
-        <div style={{ fontSize: 12, fontWeight: 700, color: C.quiet }}>
+        <div style={{ fontSize: 12, fontWeight: 700, color: C.quietText }}>
           {room
             ? `${plural(t.msgs.length, 'message', 'messages')} · everyone in the club`
             : person?.role || 'club member'}
@@ -436,7 +436,7 @@ function Bubble({ m, prev, room }: { m: Message; prev?: Message; room: boolean }
         flex: 'none',
         fontSize: 11,
         fontWeight: 700,
-        color: C.quiet,
+        color: C.quietText,
         paddingBottom: 4,
         whiteSpace: 'nowrap',
       }}
@@ -683,7 +683,7 @@ function ThreadComposer({ thread }: { thread: Thread }) {
                 style={{
                   border: 'none',
                   background: 'none',
-                  color: C.quiet,
+                  color: C.quietText,
                   fontFamily: 'inherit',
                   fontSize: 12,
                   fontWeight: 700,
@@ -724,7 +724,7 @@ function ThreadComposer({ thread }: { thread: Thread }) {
               height: 36,
               border: 'none',
               background: ui.msgAttachOpen ? C.tint4 : 'none',
-              color: ui.msgAttachOpen ? C.ink : C.quiet,
+              color: ui.msgAttachOpen ? C.ink : C.quietText,
               borderRadius: '13px 10px 12px 11px',
               cursor: 'pointer',
               transition: T,
@@ -759,7 +759,7 @@ function ThreadComposer({ thread }: { thread: Thread }) {
                 gap: 2,
               }}
             >
-              <div style={{ padding: '7px 11px 5px', fontSize: 12, fontWeight: 700, color: C.quiet }}>
+              <div style={{ padding: '7px 11px 5px', fontSize: 12, fontWeight: 700, color: C.quietText }}>
                 send along
               </div>
               {ATTACH_MENU.map((a) => (
@@ -825,7 +825,7 @@ function ThreadComposer({ thread }: { thread: Thread }) {
             height: 38,
             border: 'none',
             background: live ? C.ink : 'none',
-            color: live ? C.page : C.quiet,
+            color: live ? C.page : C.quietText,
             opacity: live ? 1 : 0.5,
             borderRadius: '14px 10px 13px 11px',
             cursor: 'pointer',

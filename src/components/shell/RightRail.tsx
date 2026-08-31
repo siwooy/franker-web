@@ -79,7 +79,7 @@ export function RightRail() {
         {adding && <NewSession onDone={() => setAdding(false)} />}
 
         {data.sessions.length === 0 && !adding && (
-          <div style={{ fontSize: 13, color: C.quiet, lineHeight: 1.5 }}>
+          <div style={{ fontSize: 13, color: C.quietText, lineHeight: 1.5 }}>
             {data.clubs.length
               ? 'nothing booked. add a trip, a test or a work session.'
               : 'make a club and its sessions land here.'}
@@ -102,7 +102,7 @@ export function RightRail() {
                 hoverStyle={{ background: 'rgba(255,255,255,.7)' }}
               >
                 <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
-                  <div style={{ fontSize: 12, fontWeight: 700, color: C.quiet }}>{s.when}</div>
+                  <div style={{ fontSize: 12, fontWeight: 700, color: C.quietText }}>{s.when}</div>
                   <TextButton style={{ marginLeft: 'auto', padding: '0 2px' }} onClick={() => actions.removeSession(s.id)}>
                     ×
                   </TextButton>
@@ -137,7 +137,7 @@ export function RightRail() {
                   <span
                     style={{
                       fontSize: 13,
-                      color: C.quiet,
+                      color: C.quietText,
                       minWidth: 0,
                       overflow: 'hidden',
                       textOverflow: 'ellipsis',
@@ -192,7 +192,7 @@ export function RightRail() {
                   >
                     {c.name}
                   </div>
-                  <div style={{ fontSize: 12, color: C.quiet }}>{c.where}</div>
+                  <div style={{ fontSize: 12, color: C.quietText }}>{c.where}</div>
                 </div>
                 <button
                   type="button"
@@ -215,7 +215,7 @@ export function RightRail() {
             ))}
           </div>
         ) : (
-          <div style={{ fontSize: 13, color: C.quiet, lineHeight: 1.5 }}>
+          <div style={{ fontSize: 13, color: C.quietText, lineHeight: 1.5 }}>
             {data.clubs.length
               ? 'you follow every club at your school. new ones show up here.'
               : 'no clubs yet — make one from the clubs tab.'}
@@ -223,7 +223,7 @@ export function RightRail() {
         )}
       </section>
 
-      <div style={{ fontSize: 12, fontWeight: 600, color: C.quiet, lineHeight: 1.9, flex: 'none' }}>
+      <div style={{ fontSize: 12, fontWeight: 600, color: C.quietText, lineHeight: 1.9, flex: 'none' }}>
         franker for schools
         <br />
         lab safety · club rules · ask a teacher

@@ -46,13 +46,13 @@ export function ShareSheet() {
       >
         <div>
           <div style={{ fontSize: 17, fontWeight: 800 }}>send to a chat</div>
-          <div style={{ fontSize: 13, color: C.quiet, marginTop: 2 }}>
+          <div style={{ fontSize: 13, color: C.quietText, marginTop: 2 }}>
             {post ? `${club?.name || 'a club'} · ${since(post.createdAt)}` : ''}
           </div>
         </div>
 
         {data.threads.length === 0 ? (
-          <div style={{ fontSize: 13, color: C.quiet, lineHeight: 1.5 }}>
+          <div style={{ fontSize: 13, color: C.quietText, lineHeight: 1.5 }}>
             no chats yet — open one from messages first.
           </div>
         ) : (
@@ -116,7 +116,7 @@ export function ShareSheet() {
                     <div
                       style={{
                         fontSize: 12,
-                        color: C.quiet,
+                        color: C.quietText,
                         overflow: 'hidden',
                         textOverflow: 'ellipsis',
                         whiteSpace: 'nowrap',
@@ -190,7 +190,7 @@ export function ShareSheet() {
               flex: 'none',
               border: 'none',
               background: 'none',
-              color: C.quiet,
+              color: C.quietText,
               fontFamily: 'inherit',
               fontSize: 14,
               fontWeight: 700,

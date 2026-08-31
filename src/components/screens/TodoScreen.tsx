@@ -62,7 +62,7 @@ export function TodoScreen() {
       </div>
 
       {data.todos.length === 0 ? (
-        <div style={{ fontSize: 13, color: C.quiet, lineHeight: 1.5, padding: '10px 2px 40px' }}>
+        <div style={{ fontSize: 13, color: C.quietText, lineHeight: 1.5, padding: '10px 2px 40px' }}>
           nothing on the list. permission slips, spare parts, write-ups — whatever the club owes.
         </div>
       ) : (
@@ -111,7 +111,7 @@ export function TodoScreen() {
                     style={{
                       fontSize: 15,
                       fontWeight: 800,
-                      color: t.done ? C.quiet : C.ink,
+                      color: t.done ? C.quietText : C.ink,
                       textDecoration: t.done ? 'line-through' : 'none',
                       lineHeight: 1.4,
                     }}
@@ -147,7 +147,7 @@ export function TodoScreen() {
                       />
                       {c?.name || 'a club'}
                     </span>
-                    <span style={{ fontSize: 12, fontWeight: 700, color: C.quiet }}>
+                    <span style={{ fontSize: 12, fontWeight: 700, color: C.quietText }}>
                       · {t.done && t.doneAt ? `done ${ago(t.doneAt)}` : `added ${ago(t.createdAt)}`}
                     </span>
                   </div>
@@ -158,7 +158,7 @@ export function TodoScreen() {
             );
           })}
 
-          <div style={{ padding: '14px 2px 40px', fontSize: 13, fontWeight: 700, color: C.quiet }}>
+          <div style={{ padding: '14px 2px 40px', fontSize: 13, fontWeight: 700, color: C.quietText }}>
             {open
               ? `${plural(open, 'thing', 'things')} left · ${done} done`
               : 'everything on the list is done'}

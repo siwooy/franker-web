@@ -114,7 +114,7 @@ export function SketchPad({
       >
         <div>
           <div style={{ fontSize: 17, fontWeight: 800 }}>sketch</div>
-          <div style={{ fontSize: 13, color: C.quiet, marginTop: 2 }}>
+          <div style={{ fontSize: 13, color: C.quietText, marginTop: 2 }}>
             draw it, then attach it like a photo
           </div>
         </div>

@@ -43,7 +43,7 @@ export function ClubsScreen() {
         <ClubCard key={c.id} club={c} index={i} />
       ))}
       {!mine.length && !making && (
-        <div style={{ fontSize: 13, color: C.quiet, lineHeight: 1.5 }}>
+        <div style={{ fontSize: 13, color: C.quietText, lineHeight: 1.5 }}>
           you don't follow any of your clubs — follow one to see it in the feed.
         </div>
       )}
@@ -146,7 +146,7 @@ function ClubCard({ club, index, quiet = false }: { club: Club; index: number; q
         <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ fontSize: 17, fontWeight: 800 }}>{club.name}</div>
-            <div style={{ fontSize: 13, color: C.quiet }}>
+            <div style={{ fontSize: 13, color: C.quietText }}>
               {plural(club.memberIds.length, 'member', 'members')}
               {club.where ? ` · ${club.where}` : ''}
             </div>

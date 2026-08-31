@@ -246,7 +246,7 @@ export function ProfileScreen() {
           <div style={{ marginTop: 12, display: 'flex', flexDirection: 'column', gap: 10 }}>
             <div>
               <div style={{ fontSize: 22, fontWeight: 800 }}>{name}</div>
-              <div style={{ fontSize: 14, color: C.quiet }}>
+              <div style={{ fontSize: 14, color: C.quietText }}>
                 {isClub
                   ? plural(club?.memberIds.length || 0, 'member', 'members')
                   : [person?.handle, person?.role].filter(Boolean).join(' · ')}
@@ -266,7 +266,7 @@ export function ProfileScreen() {
                 gap: 16,
                 flexWrap: 'wrap',
                 fontSize: 14,
-                color: C.quiet,
+                color: C.quietText,
               }}
             >
               {!!(club?.where || person?.room) && (
@@ -288,7 +288,7 @@ export function ProfileScreen() {
                 gap: 18,
                 flexWrap: 'wrap',
                 fontSize: 14,
-                color: C.quiet,
+                color: C.quietText,
               }}
             >
               <Count
@@ -347,7 +347,7 @@ export function ProfileScreen() {
                 background: 'none',
                 border: 'none',
                 borderBottom: `3px solid ${on ? C.ink : 'rgba(173,173,173,.35)'}`,
-                color: on ? C.ink : C.quiet,
+                color: on ? C.ink : C.quietText,
                 fontSize: 15,
                 fontWeight: 800,
                 padding: '12px 0 14px',
@@ -390,7 +390,7 @@ export function ProfileScreen() {
                 <div style={{ minWidth: 0 }}>
                   <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, flexWrap: 'wrap' }}>
                     <span style={{ fontSize: 15, fontWeight: 800 }}>{name}</span>
-                    <span style={{ fontSize: 14, color: C.quiet }}>· {since(k.createdAt)}</span>
+                    <span style={{ fontSize: 14, color: C.quietText }}>· {since(k.createdAt)}</span>
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 7, marginTop: 3 }}>
                     <Avatar
@@ -403,7 +403,7 @@ export function ProfileScreen() {
                     <span
                       style={{
                         fontSize: 13,
-                        color: C.quiet,
+                        color: C.quietText,
                         minWidth: 0,
                         overflow: 'hidden',
                         textOverflow: 'ellipsis',
@@ -596,7 +596,7 @@ function Members({ clubId }: { clubId: string }) {
       }}
     >
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '2px 2px 4px' }}>
-        <div style={{ fontSize: 12, fontWeight: 700, color: C.quiet }}>members</div>
+        <div style={{ fontSize: 12, fontWeight: 700, color: C.quietText }}>members</div>
         <TextButton style={{ marginLeft: 'auto' }} onClick={() => setAdding((v) => !v)}>
           {adding ? 'cancel' : 'add member'}
         </TextButton>
@@ -652,7 +652,7 @@ function Members({ clubId }: { clubId: string }) {
               hoverStyle={{ color: C.soft }}
             >
               {m.name}
-              {id === ME && <span style={{ color: C.quiet, fontWeight: 400 }}> · you</span>}
+              {id === ME && <span style={{ color: C.quietText, fontWeight: 400 }}> · you</span>}
             </Hover>
             {id !== ME && (
               <TextButton onClick={() => actions.removeMember(clubId, id)}>remove</TextButton>
@@ -724,7 +724,7 @@ function QuietSquare({
         height: 36,
         border: `1.5px solid ${C.quiet}`,
         background: 'none',
-        color: C.quiet,
+        color: C.quietText,
         borderRadius: radius,
         cursor: 'pointer',
         transition: T,
@@ -789,7 +789,7 @@ function Tile({ it, onOpen }: { it: PostItem; onOpen: () => void }) {
           >
             {it.fileName}
           </div>
-          <div style={{ fontSize: 11, fontWeight: 700, color: C.quiet, textAlign: 'center' }}>
+          <div style={{ fontSize: 11, fontWeight: 700, color: C.quietText, textAlign: 'center' }}>
             {fileKind(it.fileName || '', it.mime)}
             {it.fileSize ? ` · ${bytes(it.fileSize)}` : ''}
           </div>

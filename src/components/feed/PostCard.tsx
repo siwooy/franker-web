@@ -172,8 +172,8 @@ export function PostCard({ post: p }: { post: Post }) {
               >
                 {follows ? 'following' : 'follow'}
               </button>
-              <span style={{ fontSize: 14, color: C.quiet }}>·</span>
-              <span style={{ fontSize: 14, color: C.quiet }}>{since(p.createdAt)}</span>
+              <span style={{ fontSize: 14, color: C.quietText }}>·</span>
+              <span style={{ fontSize: 14, color: C.quietText }}>{since(p.createdAt)}</span>
             </div>
 
             <button
@@ -250,7 +250,7 @@ export function PostCard({ post: p }: { post: Post }) {
                   padding: 7,
                 }}
               >
-                <div style={{ padding: '7px 10px 6px', fontSize: 12, fontWeight: 700, color: C.quiet }}>
+                <div style={{ padding: '7px 10px 6px', fontSize: 12, fontWeight: 700, color: C.quietText }}>
                   everyone who worked on this
                 </div>
                 {people.map((who) => {
@@ -341,7 +341,7 @@ export function PostCard({ post: p }: { post: Post }) {
               style={{
                 border: 'none',
                 background: ui.postMenu === p.id ? 'rgba(255,255,255,.7)' : 'none',
-                color: ui.postMenu === p.id ? C.ink : C.quiet,
+                color: ui.postMenu === p.id ? C.ink : C.quietText,
                 padding: 5,
                 borderRadius: '9px 7px 10px 8px',
                 cursor: 'pointer',
@@ -420,7 +420,7 @@ export function PostCard({ post: p }: { post: Post }) {
         ))}
 
         {detail && (
-          <div style={{ fontSize: 14, color: C.quiet, padding: '6px 0 2px' }}>{stamp(p.createdAt)}</div>
+          <div style={{ fontSize: 14, color: C.quietText, padding: '6px 0 2px' }}>{stamp(p.createdAt)}</div>
         )}
 
         <div
@@ -443,7 +443,7 @@ export function PostCard({ post: p }: { post: Post }) {
               if (!detail) actions.openPost(p.id);
               else replyRef.current?.focus();
             }}
-            style={{ ...actionBtn, color: C.quiet, borderRadius: '10px 8px 9px 11px' }}
+            style={{ ...actionBtn, color: C.quietText, borderRadius: '10px 8px 9px 11px' }}
             hoverStyle={{ color: C.ink, background: C.tint3 }}
           >
             <Icon name="reply" size={17} />
@@ -460,7 +460,7 @@ export function PostCard({ post: p }: { post: Post }) {
             style={{
               ...actionBtn,
               background: boosted ? C.wash : 'none',
-              color: boosted ? C.ink : C.quiet,
+              color: boosted ? C.ink : C.quietText,
               borderRadius: '8px 11px 10px 9px',
             }}
             hoverStyle={{ color: C.ink }}
@@ -479,7 +479,7 @@ export function PostCard({ post: p }: { post: Post }) {
             style={{
               ...actionBtn,
               background: liked ? C.wash : 'none',
-              color: liked ? C.ink : C.quiet,
+              color: liked ? C.ink : C.quietText,
               borderRadius: '11px 9px 8px 10px',
             }}
             hoverStyle={{ color: C.ink }}
@@ -495,7 +495,7 @@ export function PostCard({ post: p }: { post: Post }) {
               e.stopPropagation();
               actions.openShare(p.id);
             }}
-            style={{ ...actionBtn, color: C.quiet, borderRadius: '9px 10px 11px 8px' }}
+            style={{ ...actionBtn, color: C.quietText, borderRadius: '9px 10px 11px 8px' }}
             hoverStyle={{ color: C.ink, background: C.tint3 }}
           >
             <Icon name="share" size={17} />
@@ -707,7 +707,7 @@ function ItemView({ post: p, it, mediaHeight }: { post: Post; it: PostItem; medi
             </button>
           );
         })}
-        <div style={{ fontSize: 12, fontWeight: 700, color: C.quiet }}>
+        <div style={{ fontSize: 12, fontWeight: 700, color: C.quietText }}>
           {total === 1 ? '1 vote' : `${total} votes`} · anyone in {clubById(data, p.clubId)?.name || 'the club'} can vote
         </div>
       </div>
@@ -754,7 +754,7 @@ function ItemView({ post: p, it, mediaHeight }: { post: Post; it: PostItem; medi
           <div
             style={{
               fontSize: 13,
-              color: C.quiet,
+              color: C.quietText,
               whiteSpace: 'nowrap',
               overflow: 'hidden',
               textOverflow: 'ellipsis',
@@ -808,7 +808,7 @@ export function FileRow({ it }: { it: PostItem }) {
         >
           {it.fileName}
         </div>
-        <div style={{ fontSize: 13, color: C.quiet }}>
+        <div style={{ fontSize: 13, color: C.quietText }}>
           {fileKind(it.fileName || '', it.mime)}
           {it.fileSize ? ` · ${bytes(it.fileSize)}` : ''}
         </div>
@@ -871,7 +871,7 @@ export function LogCard({ it }: { it: PostItem }) {
       >
         <Icon name="lines" size={18} color={C.ink} style={{ flex: 'none' }} />
         <span style={{ fontSize: 15, fontWeight: 800 }}>{it.logTitle || 'activity log'}</span>
-        <span style={{ marginLeft: 'auto', fontSize: 13, color: C.quiet }}>{it.logDate}</span>
+        <span style={{ marginLeft: 'auto', fontSize: 13, color: C.quietText }}>{it.logDate}</span>
       </div>
       {(it.logRows || [])
         .filter((r) => r.k || r.v)
@@ -886,12 +886,12 @@ export function LogCard({ it }: { it: PostItem }) {
               borderBottom: `1px solid ${C.hairlineSoft}`,
             }}
           >
-            <span style={{ fontSize: 14, color: C.quiet, minWidth: '38%' }}>{r.k}</span>
+            <span style={{ fontSize: 14, color: C.quietText, minWidth: '38%' }}>{r.k}</span>
             <span style={{ fontSize: 15, fontWeight: 700 }}>{r.v}</span>
           </div>
         ))}
       {!!it.logSigners && (
-        <div style={{ padding: '12px 16px', fontSize: 13, color: C.quiet }}>{it.logSigners}</div>
+        <div style={{ padding: '12px 16px', fontSize: 13, color: C.quietText }}>{it.logSigners}</div>
       )}
     </div>
   );

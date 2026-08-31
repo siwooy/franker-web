@@ -61,7 +61,7 @@ export function Btn({
       hover: { background: C.ink, color: C.page },
     },
     quiet: {
-      style: { border: `1.5px solid ${C.quiet}`, background: 'none', color: C.quiet },
+      style: { border: `1.5px solid ${C.quietText}`, background: 'none', color: C.quietText },
       hover: { border: `1.5px solid ${C.ink}`, color: C.ink },
     },
   };
@@ -118,7 +118,7 @@ export function EmptyCard({
         }}
       >
         <div style={{ fontSize: 15, fontWeight: 800 }}>{title}</div>
-        <div style={{ fontSize: 13, color: C.quiet, marginTop: 4, lineHeight: 1.5 }}>{note}</div>
+        <div style={{ fontSize: 13, color: C.quietText, marginTop: 4, lineHeight: 1.5 }}>{note}</div>
         {action && (
           <div style={{ marginTop: 14, display: 'flex', justifyContent: 'center' }}>{action}</div>
         )}
@@ -148,7 +148,7 @@ export function FormCard({ children }: { children: ReactNode }) {
 
 export function Label({ children }: { children: ReactNode }) {
   return (
-    <div style={{ fontSize: 12, fontWeight: 700, color: C.quiet, paddingLeft: 2 }}>{children}</div>
+    <div style={{ fontSize: 12, fontWeight: 700, color: C.quietText, paddingLeft: 2 }}>{children}</div>
   );
 }
 
@@ -170,7 +170,7 @@ export function TextButton({
       style={{
         border: 'none',
         background: 'none',
-        color: C.quiet,
+        color: C.quietText,
         fontFamily: 'inherit',
         fontSize: 13,
         fontWeight: 700,

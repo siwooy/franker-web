@@ -53,7 +53,7 @@ export function FeedScreen() {
               textAlign: 'center',
               fontSize: 13,
               fontWeight: 700,
-              color: C.quiet,
+              color: C.quietText,
             }}
           >
             that's everything your clubs posted this term
