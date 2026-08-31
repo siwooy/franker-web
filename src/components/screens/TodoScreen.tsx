@@ -143,7 +143,7 @@ export function TodoScreen() {
                         fileId={c?.avatarId}
                         size={20}
                         radius="8px 6px 9px 7px"
-                        bg={C.quiet}
+                        bg={C.soft}
                       />
                       {c?.name || 'a club'}
                     </span>

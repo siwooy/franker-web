@@ -132,7 +132,7 @@ export function RightRail() {
                     fileId={club?.avatarId}
                     size={18}
                     radius="7px 5px 8px 6px"
-                    bg={C.quiet}
+                    bg={C.soft}
                   />
                   <span
                     style={{
@@ -176,7 +176,7 @@ export function RightRail() {
                   fileId={c.avatarId}
                   size={36}
                   radius="12px 9px 13px 10px"
-                  bg={C.quiet}
+                  bg={C.soft}
                   title={c.name}
                   onClick={() => actions.openProfile(c.id, true)}
                 />

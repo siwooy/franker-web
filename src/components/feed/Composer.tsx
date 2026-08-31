@@ -173,7 +173,7 @@ export function Composer() {
                       }}
                       hoverStyle={{ background: C.tint4 }}
                     >
-                      <Avatar name={c.name} club fileId={c.avatarId} size={24} radius="9px 7px 10px 8px" bg={C.quiet} />
+                      <Avatar name={c.name} club fileId={c.avatarId} size={24} radius="9px 7px 10px 8px" bg={C.soft} />
                       <span style={{ flex: 1 }}>{c.name}</span>
                       {on && <Icon name="check" size={16} stroke={2.3} color={C.ink} style={{ flex: 'none' }} />}
                     </Hover>

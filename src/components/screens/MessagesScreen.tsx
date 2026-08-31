@@ -529,7 +529,7 @@ function Bubble({ m, prev, room }: { m: Message; prev?: Message; room: boolean }
                   fileId={sharedClub?.avatarId}
                   size={24}
                   radius="9px 7px 10px 8px"
-                  bg={C.quiet}
+                  bg={C.soft}
                 />
                 <span style={{ fontSize: 13, fontWeight: 800 }}>{sharedClub?.name}</span>
                 <span style={{ fontSize: 12, opacity: 0.7 }}>· {since(shared.createdAt)}</span>
