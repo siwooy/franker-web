@@ -46,7 +46,11 @@ export function Avatar({
         width: size,
         height: size,
         flex: 'none',
-        background: bg ?? (club ? C.ink : C.quiet),
+        /* A person's initial is #E9E9E9 on this fill. #ADADAD put it at 1.85:1
+           and the contributor stack was a row of faint smudges. #606060 reads
+           at 5.18:1 and still sits clearly lighter than a club's #444444, so
+           person and club avatars stay tellable apart at a glance. */
+        background: bg ?? (club ? C.ink : C.soft),
         backgroundImage: url(src),
         backgroundSize: 'cover',
         backgroundPosition: 'center',
@@ -54,7 +58,9 @@ export function Avatar({
         border,
         cursor: onClick ? 'pointer' : undefined,
         color: C.page,
-        fontSize: Math.max(9, Math.round(size * 0.42)),
+        /* 11px floor: the type scale bottoms out at 12px micro, and a 22px
+           contributor avatar was rendering its initial at 9px. */
+        fontSize: Math.max(11, Math.round(size * 0.42)),
         fontWeight: 800,
         lineHeight: 1,
         userSelect: 'none',
