@@ -106,7 +106,7 @@ export function Composer() {
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-          <span style={{ fontSize: 13, fontWeight: 700, color: C.quiet }}>posting to</span>
+          <span style={{ fontSize: 13, fontWeight: 700, color: C.quietText }}>posting to</span>
 
           <div data-club-menu="1" style={{ position: 'relative' }}>
             <Hover
@@ -194,7 +194,7 @@ export function Composer() {
                 gap: 8,
                 border: `1.5px solid ${ui.contribMenu || ui.contributors.length ? C.ink : C.quiet}`,
                 background: 'none',
-                color: ui.contribMenu || ui.contributors.length ? C.ink : C.quiet,
+                color: ui.contribMenu || ui.contributors.length ? C.ink : C.quietText,
                 fontSize: 13,
                 fontWeight: 700,
                 padding: '8px 12px',
@@ -220,7 +220,7 @@ export function Composer() {
               >
                 <MenuLabel>who worked on this</MenuLabel>
                 {members.length === 0 && (
-                  <div style={{ padding: '4px 10px 10px', fontSize: 13, color: C.quiet, lineHeight: 1.5 }}>
+                  <div style={{ padding: '4px 10px 10px', fontSize: 13, color: C.quietText, lineHeight: 1.5 }}>
                     no other members yet — add them on the club page.
                   </div>
                 )}
@@ -309,7 +309,7 @@ export function Composer() {
             {ui.attachments.map((a) => (
               <AttachmentEditor key={a.id} item={a} />
             ))}
-            <div style={{ fontSize: 12, fontWeight: 700, color: C.quiet, paddingLeft: 2 }}>
+            <div style={{ fontSize: 12, fontWeight: 700, color: C.quietText, paddingLeft: 2 }}>
               {ui.attachments.length}
               {ui.attachments.length === 1 ? ' item attached' : ' items attached'} · they post together
             </div>
@@ -334,7 +334,7 @@ export function Composer() {
                   gap: 7,
                   border: `1.5px solid ${ui.moreMenu ? C.ink : C.quiet}`,
                   background: 'none',
-                  color: ui.moreMenu ? C.ink : C.quiet,
+                  color: ui.moreMenu ? C.ink : C.quietText,
                   fontSize: 13,
                   fontWeight: 700,
                   padding: '7px 11px',
@@ -393,7 +393,7 @@ export function Composer() {
           </div>
 
           <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 14 }}>
-            <span style={{ fontSize: 13, fontWeight: 700, color: left < 0 ? C.ink : C.quiet }}>
+            <span style={{ fontSize: 13, fontWeight: 700, color: left < 0 ? C.ink : C.quietText }}>
               {ui.draft.length ? String(left) : '280'}
             </span>
             <button
@@ -405,7 +405,7 @@ export function Composer() {
                 overflow: 'hidden',
                 border: `2px solid ${C.ink}`,
                 background: live ? C.ink : 'none',
-                color: live ? C.page : C.quiet,
+                color: live ? C.page : C.quietText,
                 opacity: live ? 1 : 0.5,
                 fontSize: 15,
                 fontWeight: 800,
@@ -466,7 +466,7 @@ function AttachButton({
         gap: 7,
         border: `1.5px solid ${C.quiet}`,
         background: 'none',
-        color: C.quiet,
+        color: C.quietText,
         fontSize: 13,
         fontWeight: 700,
         padding: '7px 11px',
@@ -514,7 +514,7 @@ function AttachmentEditor({ item }: { item: PostItem }) {
     >
       <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
         <span style={{ fontSize: 14, fontWeight: 800 }}>{LABELS[item.kind]}</span>
-        <span style={{ fontSize: 13, color: C.quiet, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+        <span style={{ fontSize: 13, color: C.quietText, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
           {item.fileName
             ? `${fileKind(item.fileName, item.mime)}${item.fileSize ? ` · ${bytes(item.fileSize)}` : ''}`
             : HINTS[item.kind]}
@@ -562,7 +562,7 @@ function AttachmentEditor({ item }: { item: PostItem }) {
           />
           {/* Say it here rather than silently refusing to link it later. */}
           {!!(item.url || '').trim() && !safeHref(item.url) && (
-            <div style={{ fontSize: 12, fontWeight: 700, color: C.quiet }}>
+            <div style={{ fontSize: 12, fontWeight: 700, color: C.quietText }}>
               only web addresses work — this one won't be clickable
             </div>
           )}
@@ -782,7 +782,7 @@ function Menu({ children, style }: { children: React.ReactNode; style: React.CSS
 
 function MenuLabel({ children }: { children: React.ReactNode }) {
   return (
-    <div style={{ padding: '7px 10px 5px', fontSize: 12, fontWeight: 700, color: C.quiet }}>
+    <div style={{ padding: '7px 10px 5px', fontSize: 12, fontWeight: 700, color: C.quietText }}>
       {children}
     </div>
   );

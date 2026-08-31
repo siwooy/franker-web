@@ -43,7 +43,7 @@ export function LogsScreen() {
                 radius="10px 8px 11px 9px"
               />
               <span style={{ fontSize: 14, fontWeight: 800 }}>{club?.name}</span>
-              <span style={{ fontSize: 13, color: C.quiet }}>
+              <span style={{ fontSize: 13, color: C.quietText }}>
                 · {since(x.post.createdAt)} · {names(who)}
               </span>
             </div>
@@ -74,7 +74,7 @@ export function FilesScreen() {
       {files.map((x) => (
         <div key={x.it.id} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
           <FileRow it={x.it} />
-          <div style={{ fontSize: 12, fontWeight: 700, color: C.quiet, paddingLeft: 4 }}>
+          <div style={{ fontSize: 12, fontWeight: 700, color: C.quietText, paddingLeft: 4 }}>
             {clubById(data, x.post.clubId)?.name} · {since(x.post.createdAt)}
           </div>
         </div>

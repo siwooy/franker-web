@@ -47,7 +47,7 @@ export function SetupScreen() {
 
         <div>
           <div style={{ fontSize: 26, fontWeight: 800 }}>who are you?</div>
-          <div style={{ fontSize: 14, color: C.quiet, marginTop: 4, lineHeight: 1.5 }}>
+          <div style={{ fontSize: 14, color: C.quietText, marginTop: 4, lineHeight: 1.5 }}>
             franker is for school clubs. everything here stays on this device until you export it.
           </div>
         </div>
@@ -92,7 +92,7 @@ export function SetupScreen() {
           </div>
         </div>
 
-        <div style={{ fontSize: 12, fontWeight: 600, color: C.quiet, lineHeight: 1.9 }}>
+        <div style={{ fontSize: 12, fontWeight: 600, color: C.quietText, lineHeight: 1.9 }}>
           franker for schools
           <br />
           lab safety · club rules · ask a teacher

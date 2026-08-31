@@ -102,7 +102,7 @@ export function PhoneTabBar() {
               height: '100%',
               border: 'none',
               background: 'none',
-              color: on ? C.ink : C.quiet,
+              color: on ? C.ink : C.quietText,
               cursor: 'pointer',
               transition: `color .35s ${EASE.scribble}`,
             }}

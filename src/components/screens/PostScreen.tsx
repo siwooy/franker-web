@@ -66,8 +66,8 @@ export function PostScreen() {
                 >
                   {who?.name || 'someone'}
                 </Hover>
-                {!!who?.role && <span style={{ fontSize: 14, color: C.quiet }}>{who.role}</span>}
-                <span style={{ fontSize: 14, color: C.quiet }}>· {since(k.createdAt)}</span>
+                {!!who?.role && <span style={{ fontSize: 14, color: C.quietText }}>{who.role}</span>}
+                <span style={{ fontSize: 14, color: C.quietText }}>· {since(k.createdAt)}</span>
               </div>
 
               <div style={{ fontSize: 16, lineHeight: 1.5, marginTop: 3, textWrap: 'pretty' }}>
@@ -94,7 +94,7 @@ export function PostScreen() {
           textAlign: 'center',
           fontSize: 13,
           fontWeight: 700,
-          color: C.quiet,
+          color: C.quietText,
         }}
       >
         {post.comments.length

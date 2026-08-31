@@ -7,6 +7,13 @@ export const C = {
   ink: '#444444',
   quiet: '#ADADAD',
   soft: '#606060',
+  /* #ADADAD on the #E9E9E9 page is 1.85:1 — below WCAG AA's 4.5:1 by a wide
+     margin, and in practice barely visible. The brand board assigns #ADADAD to
+     "muted text, quiet borders and all scribble ink"; it keeps the borders and
+     the ink, and quiet *text* moves to the palette's own in-between tone
+     (#606060, 5.18:1). No colour is added to the system — one that was already
+     in it does more work. */
+  quietText: '#606060',
   hairline: 'rgba(173,173,173,.6)',
   hairlineSoft: 'rgba(173,173,173,.35)',
   wash: 'rgba(173,173,173,.34)',

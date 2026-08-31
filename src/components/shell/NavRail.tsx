@@ -162,7 +162,7 @@ export function NavRail({ compact, gap }: NavRailProps) {
           >
             {me?.name}
           </div>
-          <div style={{ fontSize: 13, color: C.quiet }}>
+          <div style={{ fontSize: 13, color: C.quietText }}>
             {me?.handle} · {plural(data.follows.filter((f) => data.clubs.some((c) => c.id === f)).length, 'club', 'clubs')}
           </div>
         </div>

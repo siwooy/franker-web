@@ -51,7 +51,7 @@ export function ScreenHeader() {
         )}
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ fontSize: 26, fontWeight: 800 }}>{title}</div>
-          {!!sub && <div style={{ fontSize: 14, color: C.quiet, marginTop: 1 }}>{sub}</div>}
+          {!!sub && <div style={{ fontSize: 14, color: C.quietText, marginTop: 1 }}>{sub}</div>}
         </div>
       </div>
 
@@ -69,7 +69,7 @@ export function ScreenHeader() {
                   background: 'none',
                   border: 'none',
                   borderBottom: `3px solid ${on ? C.ink : 'rgba(173,173,173,.35)'}`,
-                  color: on ? C.ink : C.quiet,
+                  color: on ? C.ink : C.quietText,
                   fontSize: 15,
                   fontWeight: 800,
                   padding: '12px 0 14px',
