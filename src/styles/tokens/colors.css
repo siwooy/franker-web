@@ -24,7 +24,9 @@
 
   --text-strong: var(--explosive-gray);
   --text-body: var(--explosive-gray);
-  --text-muted: var(--alpine-grey);
+  /* alpine grey on the smoky-white page is 1.85:1 — it stays the border and
+     scribble colour, but muted TEXT reads at 5.18:1 here instead. */
+  --text-muted: var(--ink-soft);
   --text-caption: var(--ink-soft);
   --text-on-inverse: var(--smoky-white);
 
