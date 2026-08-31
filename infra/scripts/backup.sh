@@ -4,6 +4,10 @@
 # are no cloud credentials on this box.
 set -euo pipefail
 
+# A dump holds every password hash and every private message in the database.
+# Without this it inherits the default umask and lands world-readable.
+umask 077
+
 ROOT=/srv/franker
 DOCKER_DIR=$ROOT/app/docker
 STAGE=$ROOT/backups
@@ -15,6 +19,7 @@ BUCKET=${FRANKER_BACKUP_BUCKET:-franker-backups}
 RETENTION=${FRANKER_BACKUP_RETENTION_DAYS:-30}
 
 mkdir -p "$STAGE"
+chmod 700 "$STAGE"
 cd "$DOCKER_DIR"
 
 dump=$STAGE/franker-db-$STAMP.dump

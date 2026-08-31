@@ -12,10 +12,23 @@ npm run build      # tsc -b && vite build
 npm run typecheck
 ```
 
-The backend it is moving to — self-hosted Supabase on an Oracle Cloud box in
-London, with the franker schema, RLS and username signup — lives in
-[`infra/`](infra/README.md). The client below still stores everything on the
-device; wiring it to that server is the next pass.
+## Deploying
+
+This repo is the deployment. The box in London runs a checkout of it, and one
+command puts both halves live — the Supabase stack behind `api.franker.club` and
+this app behind `franker.club`:
+
+```bash
+cd /srv/franker/repo && git pull && sudo infra/scripts/deploy.sh
+```
+
+Everything that describes the deployment — domains, versions, what is turned on
+— is committed in [`infra/config.env`](infra/config.env). The passwords and keys
+are generated on the box and never enter git. [`infra/README.md`](infra/README.md)
+is the runbook, including the one-time setup.
+
+The client below still stores everything on the device; wiring it to that server
+is the next pass.
 
 ## How it behaves
 

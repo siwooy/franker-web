@@ -13,8 +13,8 @@ get() { grep -m1 "^$1=" "$ENV_FILE" | cut -d= -f2-; }
 . /srv/franker/stack.env
 
 cat <<EOF
-# ---- put these in the web app's .env ----
-VITE_SUPABASE_URL=https://$FRANKER_DOMAIN
+# ---- the web app's .env (deploy.sh writes these for you on the box) ----
+VITE_SUPABASE_URL=https://$FRANKER_API_DOMAIN
 VITE_SUPABASE_ANON_KEY=$(get ANON_KEY)
 
 # ---- keep these to yourself ----

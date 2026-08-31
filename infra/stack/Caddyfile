@@ -1,8 +1,8 @@
 # The only process listening on the public interface. Caddy terminates TLS with
-# a certificate it gets from Let's Encrypt on first boot, then forwards to Kong
-# on the loopback.
+# certificates it gets from Let's Encrypt on first start, then either serves the
+# built web app off disk or forwards to Kong on the loopback.
 #
-# __DOMAIN__ and __ACME_EMAIL__ are substituted by bootstrap.sh.
+# __APP_DOMAIN__, __API_DOMAIN__ and __ACME_EMAIL__ are substituted by bootstrap.sh.
 
 {
 	email __ACME_EMAIL__
@@ -10,7 +10,54 @@
 	# acme_ca https://acme-staging-v02.api.letsencrypt.org/directory
 }
 
-__DOMAIN__ {
+# --------------------------------------------------------------- the app ---
+# Static files from `npm run build`, pushed by scripts/deploy-app.sh. Until the
+# first push this directory is empty and the site answers 404, which is correct
+# and not a certificate problem.
+
+__APP_DOMAIN__, www.__APP_DOMAIN__ {
+	encode zstd gzip
+	root * /srv/franker/www
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+
+		# Without this the app can be framed invisibly over a decoy page and its
+		# one-click destructive controls (delete club, remove member) driven by
+		# someone else's layout.
+		X-Frame-Options "DENY"
+
+		# style-src needs 'unsafe-inline' because the design system is inline
+		# styles throughout; script-src is not, which is the half that matters.
+		# blob: covers object URLs for uploads chosen but not yet sent.
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://__API_DOMAIN__; media-src 'self' blob: https://__API_DOMAIN__; font-src 'self' data:; connect-src 'self' https://__API_DOMAIN__ wss://__API_DOMAIN__; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'"
+
+		-Server
+	}
+
+	# Vite fingerprints these, so they can be cached hard. index.html must not be,
+	# or people keep running the previous deploy.
+	@immutable path /assets/*
+	header @immutable Cache-Control "public, max-age=31536000, immutable"
+	header /index.html Cache-Control "no-cache"
+
+	# Single page app: every unknown path is a route, not a missing file.
+	try_files {path} /index.html
+	file_server
+
+	log {
+		output file /var/log/caddy/franker-app.log {
+			roll_size 20MB
+			roll_keep 5
+		}
+	}
+}
+
+# --------------------------------------------------------------- the api ---
+
+__API_DOMAIN__ {
 	encode zstd gzip
 
 	# Uploads go through here, so don't cap them at Caddy's default.
@@ -27,7 +74,7 @@ __DOMAIN__ {
 	}
 
 	# Studio is not exposed. Reach it with:
-	#   ssh -N -L 3000:127.0.0.1:3000 ubuntu@<host>
+	#   ssh -N -L 3000:127.0.0.1:3000 <user>@<host>
 	handle /studio* {
 		respond "not here" 404
 	}
@@ -41,7 +88,7 @@ __DOMAIN__ {
 	}
 
 	log {
-		output file /var/log/caddy/franker.log {
+		output file /var/log/caddy/franker-api.log {
 			roll_size 20MB
 			roll_keep 5
 		}

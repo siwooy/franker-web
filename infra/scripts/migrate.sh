@@ -4,8 +4,9 @@
 set -euo pipefail
 
 ROOT=/srv/franker
+REPO=$(cd "$(dirname "$0")/../.." && pwd)
 DOCKER_DIR=$ROOT/app/docker
-MIGRATIONS=$ROOT/migrations
+MIGRATIONS=$REPO/infra/migrations
 
 cd "$DOCKER_DIR"
 

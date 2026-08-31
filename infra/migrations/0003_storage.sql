@@ -5,6 +5,11 @@
 --            sent in a chat. Any signed-in member of the school can read them;
 --            only the uploader can write, and only under their own user id.
 --
+-- SUPERSEDED IN PART BY 0004_tighten_access.sql. Chat attachments were moved out
+-- of `media` into a `dm-media` bucket readable only by the thread, and the
+-- anonymous read on `avatars` was dropped. Read 0004 before changing anything
+-- here — the rules below are no longer the whole picture.
+--
 -- Object names are always "<auth.uid()>/<uuid>.<ext>". The first path segment is
 -- what every write policy checks, which is why the client must not flatten it.
 -- Ownership is decided by that path rather than by storage.objects.owner, whose

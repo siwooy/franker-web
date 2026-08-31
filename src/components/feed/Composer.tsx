@@ -3,7 +3,7 @@ import { Avatar } from '@/components/primitives/Avatar';
 import { Btn, EmptyCard, TextButton } from '@/components/primitives/Controls';
 import { ME, type ItemKind, type PostItem } from '@/data/types';
 import { pickFiles, putFile } from '@/lib/files';
-import { bytes, fileKind, logStamp, names, uid } from '@/lib/format';
+import { bytes, fileKind, logStamp, names, safeHref, uid } from '@/lib/format';
 import { Hover } from '@/lib/hover';
 import { clubById, clubMembers, personById, useFranker } from '@/state/store';
 import { C, EASE, T } from '@/styles/theme';
@@ -553,12 +553,20 @@ function AttachmentEditor({ item }: { item: PostItem }) {
       )}
 
       {item.kind === 'link' && (
-        <input
-          value={item.url || ''}
-          onChange={(e) => set({ url: e.target.value })}
-          placeholder="https://"
-          style={{ ...editInput, width: '100%' }}
-        />
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <input
+            value={item.url || ''}
+            onChange={(e) => set({ url: e.target.value })}
+            placeholder="https://"
+            style={{ ...editInput, width: '100%' }}
+          />
+          {/* Say it here rather than silently refusing to link it later. */}
+          {!!(item.url || '').trim() && !safeHref(item.url) && (
+            <div style={{ fontSize: 12, fontWeight: 700, color: C.quiet }}>
+              only web addresses work — this one won't be clickable
+            </div>
+          )}
+        </div>
       )}
 
       {item.kind === 'log' && (

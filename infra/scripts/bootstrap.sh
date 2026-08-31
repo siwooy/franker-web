@@ -1,39 +1,53 @@
 #!/usr/bin/env bash
-# Runs on the box, as root, every time you deploy. Safe to re-run: secrets and
-# the database are created once and never touched again.
+# Brings the supabase stack up to what infra/config.env asks for. Called by
+# deploy.sh; you can also run it on its own to restart the stack without
+# rebuilding the web app.
+#
+# Safe to re-run: the secrets and the database are created once and never
+# touched again.
 set -euo pipefail
 
 ROOT=/srv/franker
+REPO=$(cd "$(dirname "$0")/../.." && pwd)
+STACK=$REPO/infra/stack
 APP=$ROOT/app
 DOCKER_DIR=$APP/docker
 ENV_FILE=$DOCKER_DIR/.env
 
 log() { printf '\n== %s\n' "$*"; }
 
-[ -f $ROOT/stack.env ] || { echo "missing $ROOT/stack.env — did cloud-init finish?" >&2; exit 1; }
+[ "$(id -u)" = 0 ] || { echo "run me as root (sudo)" >&2; exit 1; }
+[ -f $ROOT/stack.env ] || { echo "missing $ROOT/stack.env — run infra/scripts/deploy.sh" >&2; exit 1; }
 # shellcheck disable=SC1091
 . $ROOT/stack.env
 
-: "${FRANKER_DOMAIN:?}" "${FRANKER_ACME_EMAIL:?}"
+: "${FRANKER_API_DOMAIN:?}" "${FRANKER_APP_DOMAIN:?}" "${FRANKER_ACME_EMAIL:?}"
 SUPABASE_REF=${FRANKER_SUPABASE_REF:-master}
 KEEP_ANALYTICS=${FRANKER_ANALYTICS:-false}
 
-command -v docker >/dev/null || { echo "docker missing — cloud-init has not finished" >&2; exit 1; }
-dpkg -s python3-yaml >/dev/null 2>&1 || { apt-get update -qq && apt-get install -y -qq python3-yaml; }
+command -v docker >/dev/null || { echo "docker missing — run infra/scripts/prepare.sh" >&2; exit 1; }
+
+# patch-compose.py needs a yaml module; the package name differs by distro.
+python3 -c 'import yaml' 2>/dev/null || {
+  if command -v apt-get >/dev/null 2>&1; then apt-get update -qq && apt-get install -y -qq python3-yaml
+  else dnf install -y -q python3-pyyaml; fi
+}
 
 # ---- upstream stack --------------------------------------------------------
 
 log "fetching supabase ($SUPABASE_REF)"
+mkdir -p $APP
 if [ ! -d $APP/.git ]; then
   git clone --filter=blob:none --no-checkout https://github.com/supabase/supabase.git $APP
   git -C $APP sparse-checkout init --cone
   git -C $APP sparse-checkout set docker
 fi
+git config --global --add safe.directory $APP
 git -C $APP fetch --depth 1 origin "$SUPABASE_REF"
 git -C $APP checkout --force FETCH_HEAD
 RESOLVED=$(git -C $APP rev-parse HEAD)
 echo "$RESOLVED" > $ROOT/PINNED_REF
-log "supabase at $RESOLVED  (copy this into terraform.tfvars as supabase_ref)"
+log "supabase at $RESOLVED  (copy into FRANKER_SUPABASE_REF in infra/config.env)"
 
 # ---- secrets, once ---------------------------------------------------------
 
@@ -47,7 +61,7 @@ if [ ! -f "$ENV_FILE" ]; then
   LOGFLARE_PUBLIC=$(openssl rand -hex 16)
   LOGFLARE_PRIVATE=$(openssl rand -hex 16)
 
-  eval "$(python3 $ROOT/stack/gen-keys.py "$JWT_SECRET")"
+  eval "$(python3 $STACK/gen-keys.py "$JWT_SECRET")"
 
   install -m 0600 /dev/null "$ENV_FILE"
   sed \
@@ -60,28 +74,38 @@ if [ ! -f "$ENV_FILE" ]; then
     -e "s|^DASHBOARD_PASSWORD=.*|DASHBOARD_PASSWORD=$DASHBOARD_PASSWORD|" \
     -e "s|^LOGFLARE_PUBLIC_ACCESS_TOKEN=.*|LOGFLARE_PUBLIC_ACCESS_TOKEN=$LOGFLARE_PUBLIC|" \
     -e "s|^LOGFLARE_PRIVATE_ACCESS_TOKEN=.*|LOGFLARE_PRIVATE_ACCESS_TOKEN=$LOGFLARE_PRIVATE|" \
-    -e "s|__DOMAIN__|$FRANKER_DOMAIN|g" \
+    -e "s|__API_DOMAIN__|$FRANKER_API_DOMAIN|g" \
+    -e "s|__APP_DOMAIN__|$FRANKER_APP_DOMAIN|g" \
     -e "s|__ACME_EMAIL__|$FRANKER_ACME_EMAIL|g" \
-    $ROOT/stack/env.template > "$ENV_FILE"
+    $STACK/env.template > "$ENV_FILE"
   chmod 0600 "$ENV_FILE"
 else
   log "keeping the existing .env (secrets and database are already live)"
+  # The domains are the one thing worth re-applying: they change, secrets don't.
+  sed -i \
+    -e "s|^SITE_URL=.*|SITE_URL=https://$FRANKER_APP_DOMAIN|" \
+    -e "s|^API_EXTERNAL_URL=.*|API_EXTERNAL_URL=https://$FRANKER_API_DOMAIN|" \
+    -e "s|^SUPABASE_PUBLIC_URL=.*|SUPABASE_PUBLIC_URL=https://$FRANKER_API_DOMAIN|" \
+    "$ENV_FILE"
 fi
 
 # ---- harden the compose file ----------------------------------------------
 
 log "binding published ports to loopback"
 if [ "$KEEP_ANALYTICS" = "true" ]; then
-  python3 $ROOT/stack/patch-compose.py $DOCKER_DIR/docker-compose.yml --keep-analytics
+  python3 $STACK/patch-compose.py $DOCKER_DIR/docker-compose.yml --keep-analytics
 else
-  python3 $ROOT/stack/patch-compose.py $DOCKER_DIR/docker-compose.yml
+  python3 $STACK/patch-compose.py $DOCKER_DIR/docker-compose.yml
 fi
 
 # ---- tls ------------------------------------------------------------------
 
-log "configuring caddy for $FRANKER_DOMAIN"
-sed -e "s|__DOMAIN__|$FRANKER_DOMAIN|g" -e "s|__ACME_EMAIL__|$FRANKER_ACME_EMAIL|g" \
-  $ROOT/stack/Caddyfile > /etc/caddy/Caddyfile
+log "configuring caddy for $FRANKER_APP_DOMAIN and $FRANKER_API_DOMAIN"
+mkdir -p $ROOT/www
+sed -e "s|__APP_DOMAIN__|$FRANKER_APP_DOMAIN|g" \
+    -e "s|__API_DOMAIN__|$FRANKER_API_DOMAIN|g" \
+    -e "s|__ACME_EMAIL__|$FRANKER_ACME_EMAIL|g" \
+  $STACK/Caddyfile > /etc/caddy/Caddyfile
 mkdir -p /var/log/caddy && chown -R caddy:caddy /var/log/caddy
 caddy validate --config /etc/caddy/Caddyfile
 systemctl reload caddy || systemctl restart caddy
@@ -89,7 +113,7 @@ systemctl reload caddy || systemctl restart caddy
 # ---- up -------------------------------------------------------------------
 
 log "starting the stack"
-install -m 0644 $ROOT/stack/franker-supabase.service /etc/systemd/system/franker-supabase.service
+install -m 0644 $STACK/franker-supabase.service /etc/systemd/system/franker-supabase.service
 systemctl daemon-reload
 systemctl enable franker-supabase.service
 
@@ -106,21 +130,17 @@ docker compose exec -T db pg_isready -U postgres
 
 # ---- schema ---------------------------------------------------------------
 
-$ROOT/scripts/migrate.sh
+$REPO/infra/scripts/migrate.sh
 
 # ---- backups --------------------------------------------------------------
 
 if [ "${FRANKER_BACKUPS_ENABLED:-false}" = "true" ]; then
   log "installing the nightly dump"
-  install -m 0644 $ROOT/stack/franker-backup.service /etc/systemd/system/franker-backup.service
-  install -m 0644 $ROOT/stack/franker-backup.timer /etc/systemd/system/franker-backup.timer
+  install -m 0644 $STACK/franker-backup.service /etc/systemd/system/franker-backup.service
+  install -m 0644 $STACK/franker-backup.timer /etc/systemd/system/franker-backup.timer
   systemctl daemon-reload
   systemctl enable --now franker-backup.timer
 fi
 
-log "done"
+log "stack up"
 docker compose ps
-echo
-echo "api:    https://$FRANKER_DOMAIN"
-echo "keys:   sudo $ROOT/scripts/print-keys.sh"
-echo "studio: ssh -N -L 3000:127.0.0.1:3000 ubuntu@<this host>, then http://localhost:3000"

@@ -5,6 +5,6 @@ Requires=franker-supabase.service
 
 [Service]
 Type=oneshot
-ExecStart=/srv/franker/scripts/backup.sh
+ExecStart=/srv/franker/repo/infra/scripts/backup.sh
 # Object Storage can be slow with a large storage archive.
 TimeoutStartSec=3600
