@@ -18,8 +18,15 @@ const IMPACT = [
 ];
 
 export function PostCard({ post: p }: { post: Post }) {
-  const { data, ui, actions, props, replyRef } = useFranker();
+  const { data, ui, actions, props, replyRef, vw } = useFranker();
   const detail = ui.screen === 'post';
+  /* On a phone the fixed 22px gutters plus a 46px avatar and its gap ate 104px
+     of a 390px screen before a word of the post appeared. The type stays at the
+     system's sizes; the chrome around it gives way instead. */
+  const narrow = vw < 560;
+  const pad = narrow ? 14 : 22;
+  const av = narrow ? 40 : 46;
+  const colGap = narrow ? 11 : 14;
   const counts = props.showEngagementCounts !== false;
   const club = clubById(data, p.clubId);
   const clubName = club?.name || 'a club';
@@ -47,7 +54,7 @@ export function PostCard({ post: p }: { post: Post }) {
       name={clubName}
       club
       fileId={club?.avatarId}
-      size={46}
+      size={av}
       radius="15px 11px 14px 12px"
       title={clubName}
       onClick={openClub}
@@ -78,9 +85,9 @@ export function PostCard({ post: p }: { post: Post }) {
       onClick={openPost}
       style={{
         display: 'grid',
-        gridTemplateColumns: detail ? '1fr' : '46px 1fr',
-        gap: 14,
-        padding: 22,
+        gridTemplateColumns: detail ? '1fr' : `${av}px 1fr`,
+        gap: colGap,
+        padding: `${narrow ? 16 : 22}px ${pad}px`,
         borderBottom: `1px solid ${C.hairline}`,
         overflow: 'hidden',
         cursor: detail ? 'default' : 'pointer',
@@ -88,7 +95,7 @@ export function PostCard({ post: p }: { post: Post }) {
       }}
       hoverStyle={detail ? undefined : { background: C.tint1 }}
     >
-      <div style={{ display: detail ? 'none' : 'block', position: 'relative', width: 46, height: 46 }}>
+      <div style={{ display: detail ? 'none' : 'block', position: 'relative', width: av, height: av }}>
         {clubAvatar}
         {p.landing && (
           <>
@@ -105,8 +112,8 @@ export function PostCard({ post: p }: { post: Post }) {
               <Icon name="plane" size={27} stroke={1.75} color={C.ink} />
             </span>
             <svg
-              width={46}
-              height={46}
+              width={av}
+              height={av}
               viewBox="0 0 24 24"
               fill="none"
               stroke={C.quiet}
@@ -854,6 +861,10 @@ export function FileRow({ it }: { it: PostItem }) {
 
 /** the advisor-checked activity log — the reason franker exists */
 export function LogCard({ it }: { it: PostItem }) {
+  const { vw } = useFranker();
+  const narrow = vw < 560;
+  const pad = narrow ? 13 : 16;
+
   return (
     <div
       style={{
@@ -866,15 +877,31 @@ export function LogCard({ it }: { it: PostItem }) {
       <div
         style={{
           display: 'flex',
-          alignItems: 'center',
-          gap: 10,
-          padding: '14px 16px',
+          alignItems: narrow ? 'flex-start' : 'center',
+          /* the title is the long part. It wraps, and once it does the date
+             follows on its own line instead of being crushed into "wed 26 /
+             aug" against the card edge. */
+          flexWrap: 'wrap',
+          gap: narrow ? '2px 10px' : 10,
+          padding: `14px ${pad}px`,
           borderBottom: '1.5px solid rgba(173,173,173,.55)',
         }}
       >
-        <Icon name="lines" size={18} color={C.ink} style={{ flex: 'none' }} />
-        <span style={{ fontSize: 15, fontWeight: 800 }}>{it.logTitle || 'activity log'}</span>
-        <span style={{ marginLeft: 'auto', fontSize: 13, color: C.quietText }}>{it.logDate}</span>
+        <Icon name="lines" size={18} color={C.ink} style={{ flex: 'none', marginTop: narrow ? 2 : 0 }} />
+        <span style={{ fontSize: 15, fontWeight: 800, flex: '1 1 auto', minWidth: 0 }}>
+          {it.logTitle || 'activity log'}
+        </span>
+        <span
+          style={{
+            fontSize: 13,
+            color: C.quietText,
+            flex: 'none',
+            marginLeft: narrow ? 28 : 'auto',
+            flexBasis: narrow ? '100%' : 'auto',
+          }}
+        >
+          {it.logDate}
+        </span>
       </div>
       {(it.logRows || [])
         .filter((r) => r.k || r.v)
@@ -884,17 +911,28 @@ export function LogCard({ it }: { it: PostItem }) {
             style={{
               display: 'flex',
               alignItems: 'baseline',
-              gap: 12,
-              padding: '11px 16px',
+              gap: narrow ? 10 : 12,
+              padding: `11px ${pad}px`,
               borderBottom: `1px solid ${C.hairlineSoft}`,
             }}
           >
-            <span style={{ fontSize: 14, color: C.quietText, minWidth: '38%' }}>{r.k}</span>
-            <span style={{ fontSize: 15, fontWeight: 700 }}>{r.v}</span>
+            {/* a long reading name wraps rather than shoving the value off */}
+            <span
+              style={{
+                fontSize: 14,
+                color: C.quietText,
+                flex: `0 1 ${narrow ? '44%' : '38%'}`,
+                minWidth: 0,
+                wordBreak: 'break-word',
+              }}
+            >
+              {r.k}
+            </span>
+            <span style={{ fontSize: 15, fontWeight: 700, minWidth: 0, wordBreak: 'break-word' }}>{r.v}</span>
           </div>
         ))}
       {!!it.logSigners && (
-        <div style={{ padding: '12px 16px', fontSize: 13, color: C.quietText }}>{it.logSigners}</div>
+        <div style={{ padding: `12px ${pad}px`, fontSize: 13, color: C.quietText }}>{it.logSigners}</div>
       )}
     </div>
   );

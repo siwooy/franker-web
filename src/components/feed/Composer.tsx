@@ -23,7 +23,9 @@ const PEN_STROKE =
 const MASK = 'linear-gradient(90deg, rgba(0,0,0,0) 0, #000 9px, #000 calc(100% - 9px), rgba(0,0,0,0) 100%)';
 
 export function Composer() {
-  const { data, ui, actions, composerRef } = useFranker();
+  const { data, ui, actions, composerRef, vw } = useFranker();
+  /* same gutters as PostCard, so the composer and the first post line up */
+  const narrow = vw < 560;
   const left = 280 - ui.draft.length;
   const club = clubById(data, data.postTo || undefined);
   const members = clubMembers(data, data.postTo);
@@ -89,16 +91,16 @@ export function Composer() {
     <section
       style={{
         display: 'grid',
-        gridTemplateColumns: '44px 1fr',
-        gap: 14,
-        padding: 22,
+        gridTemplateColumns: narrow ? '40px 1fr' : '44px 1fr',
+        gap: narrow ? 11 : 14,
+        padding: `${narrow ? 16 : 22}px ${narrow ? 14 : 22}px`,
         borderBottom: `1px solid ${C.hairline}`,
       }}
     >
       <Avatar
         name={personById(data, ME)?.name || 'you'}
         fileId={personById(data, ME)?.avatarId}
-        size={44}
+        size={narrow ? 40 : 44}
         radius="15px 11px 14px 12px"
         bg={C.ink}
         onClick={() => actions.openProfile(ME)}
