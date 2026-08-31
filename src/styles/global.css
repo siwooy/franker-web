@@ -34,6 +34,16 @@ input {
   color: inherit;
 }
 
+/* Without this a placeholder inherits the field's own #444444 and looks exactly
+   like a typed value — on the setup screen "mira okonjo" read as a filled name,
+   which is why the start button next to it looked broken rather than waiting.
+   --ink-soft is quieter than a real value and still legible. */
+textarea::placeholder,
+input::placeholder {
+  color: var(--ink-soft);
+  opacity: 1; /* firefox dims placeholders by default */
+}
+
 ::selection {
   background: var(--alpine-grey);
   color: var(--smoky-white);
