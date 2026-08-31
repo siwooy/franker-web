@@ -11,6 +11,17 @@ infra/terraform/*.tfstate.*
 infra/terraform/terraform.tfvars
 infra/terraform/*.tfplan
 
+# names your server; config.env holds everything else and is committed
+infra/deploy.env
+
+# written by the deploy on the box, holds the anon key
+.env
+.env.production
+.env.*.local
+
 # anything a deploy leaves behind locally
 infra/**/*.upstream
 infra/**/keys.tmp
+
+# security reports stay local
+.gstack/

@@ -26,6 +26,29 @@ export function url(src: string | undefined | null): string {
   return src ? `url(${src})` : 'none';
 }
 
+/**
+ * A link someone typed, made safe to put in an href.
+ *
+ * React renders `javascript:` URLs; it only warns about them. Once posts are
+ * shared between accounts, an unchecked href is stored XSS — one classmate
+ * writes `javascript:` and everyone who clicks it runs their code on
+ * franker.club. Only http and https ever come back from here.
+ */
+export function safeHref(src: string | undefined | null): string | undefined {
+  const raw = (src || '').trim();
+  if (!raw) return undefined;
+  // A bare "example.com" is what people actually type; assume https.
+  const candidate = /^[a-z][a-z0-9+.-]*:/i.test(raw) ? raw : `https://${raw}`;
+  try {
+    const parsed = new URL(candidate);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:'
+      ? parsed.href
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export function plural(count: number, one: string, many: string): string {
   return `${count} ${count === 1 ? one : many}`;
 }

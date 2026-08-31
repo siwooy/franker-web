@@ -3,7 +3,7 @@ import { Icon } from '@/components/icons/Icon';
 import { Avatar } from '@/components/primitives/Avatar';
 import { ME, type MediaRef, type Post, type PostItem } from '@/data/types';
 import { downloadFile } from '@/lib/files';
-import { bytes, fileKind, n, names, since, stamp } from '@/lib/format';
+import { bytes, fileKind, n, names, safeHref, since, stamp } from '@/lib/format';
 import { Hover } from '@/lib/hover';
 import { clubById, personById, useFranker } from '@/state/store';
 import { C, EASE, T } from '@/styles/theme';
@@ -715,13 +715,14 @@ function ItemView({ post: p, it, mediaHeight }: { post: Post; it: PostItem; medi
   }
 
   if (it.kind === 'link') {
-    const href = it.url || '';
+    // Only http(s) survives safeHref. Anything else — javascript:, data: —
+    // still shows what was typed, but as text nobody can click.
+    const typed = it.url || '';
+    const href = safeHref(typed);
     return (
       <Hover
-        as="a"
-        href={href}
-        target="_blank"
-        rel="noreferrer"
+        as={href ? 'a' : 'div'}
+        {...(href ? { href, target: '_blank', rel: 'noreferrer' } : {})}
         onClick={(e: MouseEvent) => e.stopPropagation()}
         style={{
           display: 'flex',
@@ -748,7 +749,7 @@ function ItemView({ post: p, it, mediaHeight }: { post: Post; it: PostItem; medi
               textOverflow: 'ellipsis',
             }}
           >
-            {hostOf(href)}
+            {href ? hostOf(href) : "that isn't a link"}
           </div>
           <div
             style={{
@@ -759,7 +760,7 @@ function ItemView({ post: p, it, mediaHeight }: { post: Post; it: PostItem; medi
               textOverflow: 'ellipsis',
             }}
           >
-            {href}
+            {typed}
           </div>
         </div>
       </Hover>

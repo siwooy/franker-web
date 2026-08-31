@@ -1,118 +1,174 @@
 # franker infrastructure
 
-Self-hosted Supabase on one Oracle Cloud box in London (`uk-london-1`), plus the
-schema franker runs on — including the username people choose at signup.
+Self-hosted Supabase and the franker web app, on one box in London, deployed
+from this repo.
 
-This directory is **infra only**. The web app still keeps its data in
-localStorage/IndexedDB; migrating the client onto this backend is the next pass,
-and the last section here spells out exactly what that involves.
+The box runs a checkout of this repository. A deploy is:
+
+```bash
+cd /srv/franker/repo
+git pull
+sudo infra/scripts/deploy.sh
+```
+
+That one command prepares the machine if it has never been prepared, brings the
+Supabase stack up to what `config.env` asks for, applies any new migrations,
+rebuilds the web app and publishes it. Running it twice changes nothing the
+second time.
 
 ```
 infra/
-  terraform/     the box, the network, the disk, the reserved IP, backups IAM
-  stack/         what runs on it: env, compose hardening, Caddy, systemd units
+  config.env     domains, email, versions — committed, edit this
+  deploy.env     which machine to ssh to — gitignored, only for remote deploys
+  scripts/       box-setup, prepare, deploy, bootstrap, migrate, backup, restore
+  stack/         env template, compose hardening, Caddyfile, systemd units
   migrations/    the franker schema, RLS and storage buckets
-  scripts/       deploy, bootstrap, migrate, backup, restore, print-keys
+  terraform/     optional: build the box from scratch instead of using one you have
 ```
 
-## What you get
+## What ends up running
 
-- One `VM.Standard.A1.Flex` (Ampere, 4 OCPU / 24GB) — **Always Free** eligible in
-  London — with a 100GB data volume mounted at `/srv/franker`, so Postgres and
-  uploaded files are not on the boot disk.
-- The upstream `supabase/supabase` docker stack, pinned to a commit, with every
-  published port rebound to `127.0.0.1`.
-- Caddy in front on 80/443 with an automatic Let's Encrypt certificate. It is the
-  only process the internet can reach.
-- Postgres, Kong, Studio and the pooler reachable **only** over ssh.
-- A nightly `pg_dump` plus a storage archive pushed to OCI Object Storage using
-  the instance's own identity — no cloud credentials sit on the box.
+| | |
+| --- | --- |
+| `franker.club` | the built web app, served straight off disk by Caddy |
+| `api.franker.club` | Supabase — auth, PostgREST, realtime, storage |
+| everything else | localhost only: Postgres, Kong, Studio, the pooler |
 
-## Before you start
+Caddy is the only process the internet can reach, on 80 and 443, with
+certificates it gets from Let's Encrypt itself. Every port the Supabase compose
+file would otherwise publish is rebound to `127.0.0.1`.
 
-You need: an OCI tenancy with `~/.oci/config` set up, terraform ≥ 1.6, a domain
-you can add an A record to, and an ssh key.
+## First time
+
+**1. DNS.** Two A records at your registrar, both pointing at the box:
+
+```
+franker.club.       A   <ip>
+api.franker.club.   A   <ip>
+www.franker.club.   A   <ip>     (optional, Caddy serves it if it exists)
+```
+
+Do this first and let it propagate. Caddy asks for certificates the moment it
+starts; if the names don't resolve it retries with backoff, so it recovers, but
+slowly. While experimenting, uncomment `acme_ca` in `stack/Caddyfile` to use
+Let's Encrypt's staging CA and avoid the rate limit.
+
+**2. Open 80 and 443 in the OCI console.** Networking → your VCN → the subnet's
+security list → add ingress rules for TCP 80 and 443 from `0.0.0.0/0`. The
+deploy opens the box's own iptables, but it cannot touch the cloud firewall in
+front of it — this is the step people miss, and the symptom is a connection that
+hangs rather than refuses.
+
+**3. Get the repo onto the box.** It is private, so the box needs read access.
+`box-setup.sh` handles it: it makes a read-only deploy key, prints it, and tells
+you where to paste it.
 
 ```bash
-cd infra/terraform
-cp terraform.tfvars.example terraform.tfvars   # fill in ocids, domain, your ip
-terraform init
-terraform apply
+ssh <you>@<ip>
+sudo mkdir -p /srv/franker && sudo chown $USER /srv/franker
+# paste infra/scripts/box-setup.sh into /tmp/box-setup.sh, then:
+sudo bash /tmp/box-setup.sh
 ```
 
-Then, in order:
+The first run stops and prints a public key. Add it at
+**github.com/siwooy/franker-web → Settings → Deploy keys → Add**, leave *Allow
+write access* unchecked, then run it again and it clones.
 
-1. **DNS.** `terraform output dns_record` prints the A record. Create it and wait
-   for it to resolve. Caddy asks Let's Encrypt for a certificate on first boot; if
-   the name does not resolve yet it retries with backoff, so this is recoverable,
-   just slow. While testing, uncomment `acme_ca` in `stack/Caddyfile` to use the
-   staging CA and avoid burning the rate limit.
-2. **Wait for cloud-init.** `ssh ubuntu@<ip> 'tail -f /var/log/cloud-init-output.log'`.
-   It is done when `/srv/franker/.cloud-init-done` exists.
-3. **Deploy the stack.** From `infra/`: `./scripts/deploy.sh`. This pushes
-   `stack/`, `scripts/` and `migrations/` and runs `bootstrap.sh`, which clones
-   Supabase, generates every secret, hardens the compose file, configures Caddy,
-   starts everything and applies the migrations. It is safe to re-run — that is
-   how you ship a schema change or bump the Supabase version.
-4. **Pin the version.** Bootstrap prints the commit it resolved and writes it to
-   `/srv/franker/PINNED_REF`. Copy that into `supabase_ref` in `terraform.tfvars`
-   so the next rebuild is identical.
-5. **Read the keys.** `ssh ubuntu@<ip> 'sudo /srv/franker/scripts/print-keys.sh'`.
+**4. Deploy.**
+
+```bash
+cd /srv/franker/repo
+sudo infra/scripts/deploy.sh
+```
+
+Ten to fifteen minutes the first time — it installs Docker, Caddy and Node,
+pulls a dozen container images, generates the secrets, applies the schema and
+builds the app.
+
+**5. Pin the Supabase version.** The deploy prints the commit it resolved and
+writes it to `/srv/franker/PINNED_REF`. Put that in `FRANKER_SUPABASE_REF` in
+`config.env` and commit, so the next rebuild is identical rather than "whatever
+master was that day".
 
 ## Day to day
 
 | what | how |
 | --- | --- |
-| ship a schema change | add `migrations/000N_*.sql`, run `./scripts/deploy.sh` |
-| open Studio | `ssh -N -L 3000:127.0.0.1:3000 ubuntu@<ip>` then `localhost:3000` |
-| psql | `ssh ubuntu@<ip>` then `cd /srv/franker/app/docker && docker compose exec db psql -U postgres` |
-| logs | `docker compose logs -f auth` (or `rest`, `storage`, `kong`) |
-| restart | `sudo systemctl restart franker-supabase` |
-| back up now | `sudo /srv/franker/scripts/backup.sh` |
-| restore | `sudo /srv/franker/scripts/restore.sh franker-db-<stamp>.dump` |
+| ship anything | commit, push, then `git pull && sudo infra/scripts/deploy.sh` |
+| ship only the frontend | `sudo infra/scripts/deploy.sh --app-only` (~30s) |
+| ship only the backend | `sudo infra/scripts/deploy.sh --stack-only` |
+| deploy without ssh-ing in | `cd infra && ./scripts/remote-deploy.sh` |
+| change a domain or version | edit `infra/config.env`, commit, deploy |
+| add a table | add `infra/migrations/000N_*.sql`, commit, deploy |
+| read the keys | `sudo infra/scripts/print-keys.sh` |
+| open Studio | `ssh -N -L 3000:127.0.0.1:3000 <you>@<ip>` → `localhost:3000` |
+| psql | `cd /srv/franker/app/docker && docker compose exec db psql -U postgres` |
+| logs | `cd /srv/franker/app/docker && docker compose logs -f auth` |
+| restart the stack | `sudo systemctl restart franker-supabase` |
+| back up now | `sudo infra/scripts/backup.sh` |
+| restore | `sudo infra/scripts/restore.sh franker-db-<stamp>.dump` |
 
 Migrations are applied once each, in filename order, one transaction per file,
-tracked in `public.schema_migrations`. A failing file rolls back and stops the run.
+tracked in `public.schema_migrations`. A failing file rolls back and stops the
+run — so a bad migration leaves the database exactly as it was.
 
 ## Choices worth knowing about
 
+**The app is built on the box.** `deploy.sh` runs `npm ci && npm run build`
+there and rsyncs `dist/` into `/srv/franker/www`. That is why the deploy is one
+command from one place, and why the build always gets the anon key of the server
+it is sitting next to — `deploy.sh` reads it out of the stack's own `.env` and
+writes `.env.production` before building. Nothing about the app's configuration
+is typed twice.
+
+**Settings are committed, secrets are not.** `config.env` is in git because
+domains and version pins are not secrets and changing them should be a commit.
+`POSTGRES_PASSWORD`, `JWT_SECRET`, the anon and service-role keys are generated
+on the box on first deploy, live in `/srv/franker/app/docker/.env` at mode 0600,
+and are never regenerated — rotating `JWT_SECRET` under a live database
+invalidates every session and every key at once.
+
 **Analytics is off.** The upstream stack ships Logflare and Vector. Neither is
-used by this app and they are the least portable pieces — particularly on arm64 —
-so `patch-compose.py` removes them and cleans up the `depends_on` entries that
-pointed at them. Set `FRANKER_ANALYTICS=true` in `/srv/franker/stack.env` and
-redeploy to keep them.
+used here and they are the least portable pieces, especially on arm64, so
+`patch-compose.py` removes them and repairs the `depends_on` entries pointing at
+them. Set `FRANKER_ANALYTICS=true` in `config.env` to keep them.
 
-**Ports.** `patch-compose.py` is YAML-aware rather than a `sed`, and it refuses to
-run if the services it expects have disappeared from upstream's file — so a
-surprising upstream change fails the deploy instead of quietly publishing
-Postgres to the internet. The original is kept next to it as
-`docker-compose.yml.upstream`.
-
-**Secrets** are generated on the box on first boot and never leave it. Terraform
-state contains no passwords or keys. `bootstrap.sh` will not regenerate them once
-`.env` exists, because rotating `JWT_SECRET` under a live database invalidates
-every session and every stored key.
+**The compose patcher is YAML-aware, not a `sed`,** and it refuses to run if the
+services it expects have disappeared from upstream's file. A surprising upstream
+change fails the deploy instead of quietly publishing Postgres to the internet.
+The original is kept beside it as `docker-compose.yml.upstream`.
 
 **Email is auto-confirmed** (`ENABLE_EMAIL_AUTOCONFIRM=true`) so people can sign
-up before you have an SMTP relay. Addresses are therefore unverified and there is
-no password reset. Point `SMTP_*` at a relay, flip that to `false`, and redeploy
-when you want real verification.
+up before there is an SMTP relay. Addresses are therefore unverified and there is
+no password reset. Point the `SMTP_*` settings at a relay, flip that to `false`,
+and redeploy when you want real verification.
 
-**If A1 capacity is unavailable in London** — common on the free tier — either try
-`availability_domain_index = 1` or `2`, or move to `VM.Standard.E5.Flex`, which
-leaves the free tier and starts costing money. Nothing else changes; the images
-are multi-arch.
+**Signup is open, and reading is school-wide.** These two together mean anyone
+who finds `api.franker.club` can register with an address they do not own and
+then read every post, profile, comment and club roster on the site. That is a
+known, accepted state for testing — it is not safe for real students. Before
+anyone who is not you has an account, add a gate: restrict signup to the
+school's mail domain, require an invite code in `handle_new_user()`, or add an
+`approved` flag that the read policies check. The security audit that recorded
+this is in `.gstack/security-reports/` (local, gitignored).
+
+**Terraform is optional now.** `infra/terraform/` still builds a box from
+nothing — VCN, an Always Free Ampere instance, a data volume, a reserved IP, and
+the IAM for credential-free backups — and it is worth keeping for a rebuild. But
+the deploy no longer depends on it: any Ubuntu or Oracle Linux machine you can
+ssh into works, because `prepare.sh` converges it.
 
 ## The data model
 
 `migrations/0001_identity.sql` — accounts and usernames
 `migrations/0002_franker.sql` — clubs, posts, messages, todos, sessions
 `migrations/0003_storage.sql` — the `avatars` and `media` buckets
+`migrations/0004_tighten_access.sql` — access-control corrections from the security audit
 
 Shape: **clubs lead, people contribute.** Reading is school-wide, which is what
 the feed's "for you" tab means. Writing is scoped — you can only post to a club
-you belong to, and only edit what you wrote. Messages are the exception: readable
-only by the people in the thread.
+you belong to, and only edit what you wrote. Messages are the exception:
+readable only by the people in the thread.
 
 Row level security is on for every table, and the policies lean on three
 `security definer` predicates (`is_club_member`, `owns_post`, `in_thread`) so a
@@ -142,25 +198,30 @@ unique index is. Later changes go through `public.set_username(text)`.
 
 ## What the client pass still needs
 
-Nothing in `src/` has been touched. When you want the app on this backend:
+Nothing in `src/` has been touched yet, so the app deployed at `franker.club`
+today still keeps its data in the browser. To put it on this backend:
 
-1. `npm i @supabase/supabase-js`, add `VITE_SUPABASE_URL` and
-   `VITE_SUPABASE_ANON_KEY` (from `print-keys.sh`) to `.env`.
-2. Add sign-in / sign-up screens. The existing first-run `SetupScreen` becomes
-   the signup form — it already collects a name and a picture; it gains email,
-   password and the username field with the availability check above.
+1. `npm i @supabase/supabase-js`. `VITE_SUPABASE_URL` and
+   `VITE_SUPABASE_ANON_KEY` are already written by the deploy.
+2. Sign-in / sign-up screens. The first-run `SetupScreen` becomes the signup
+   form — it already collects a name and a picture; it gains email, password and
+   the username field with the availability check above.
 3. Replace `lib/storage.ts` (localStorage) with queries, and `lib/files.ts`
-   (IndexedDB) with Supabase Storage against the `media` and `avatars` buckets.
-   `useFileUrl` becomes a signed-URL hook; the object name must stay
-   `<auth.uid()>/<uuid>.<ext>` or the write policies reject it.
-4. Point `state/store.tsx` at the server: the action list is already the right
+   (IndexedDB) with Supabase Storage. `useFileUrl` becomes a signed-URL hook.
+   **Three buckets, and which one you pick is a security decision:**
+   `avatars` for profile pictures (public), `media` for post attachments
+   (readable school-wide, which is the point of the feed), `dm-media` for
+   anything sent in a thread (readable only by that thread). Object names must
+   stay `<auth.uid()>/<uuid>.<ext>` in all three or the write policies reject
+   them, and `message_attachments.storage_path` must hold the `dm-media` object
+   name exactly, because the read policy matches on it.
+4. Point `state/store.tsx` at the server. The action list is already the right
    shape, so this is mostly turning each action into a mutation plus an
    optimistic update.
 5. Subscribe to the realtime publication (`posts`, `comments`, `post_reactions`,
-   `messages`, `todos`, `club_members`) so a second person's post appears without
-   a refresh.
-6. Offer a one-time "upload what's on this device" migration for anyone with
-   existing local data.
+   `messages`, `todos`, `club_members`) so someone else's post appears without a
+   refresh.
+6. A one-time "upload what's on this device" import for existing local data.
 
 ## Verified, and not
 
@@ -168,10 +229,12 @@ Checked here: every shell script parses (`bash -n`); `gen-keys.py` produces
 HS256 tokens whose signature, `role`, `iss` and 10-year expiry all verify;
 `patch-compose.py` correctly rebinds ports, drops analytics and vector, cleans
 both map- and list-style `depends_on`, and exits non-zero on a drifted upstream
-file; `cloud-init.yaml` parses as YAML once Terraform's variables are substituted.
+file; `cloud-init.yaml` parses as YAML once terraform's variables are
+substituted; the web app builds.
 
-Not checked, because this machine has no Docker, Terraform or OCI CLI and no
-tenancy to deploy into: `terraform validate`/`apply`, the actual boot, whether
-Let's Encrypt issues, and whether the SQL applies cleanly against a live
-Postgres. Expect to iterate on the first `deploy.sh` run — read
-`/var/log/cloud-init-output.log` and `docker compose ps` when something is off.
+Not checked, because this machine has no Docker, no Linux and no tenancy to
+deploy into: the actual deploy end to end, `terraform validate`/`apply`, whether
+Let's Encrypt issues, whether Caddy and Node install cleanly on your particular
+image, and whether the SQL applies against a live Postgres. Expect to iterate on
+the first run — `sudo infra/scripts/deploy.sh` prints where it got to, and
+`docker compose ps` in `/srv/franker/app/docker` says what came up.

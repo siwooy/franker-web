@@ -24,12 +24,11 @@ output "api_url" {
 
 output "next_steps" {
   value = <<-EOT
-    1. create the DNS A record above and wait for it to resolve
+    1. create the A records for the app and api domains, and wait for them to resolve
     2. watch the host come up:  ssh ubuntu@${oci_core_public_ip.this.ip_address} \
          'tail -f /var/log/cloud-init-output.log'   (done when /srv/franker/.cloud-init-done exists)
-    3. push and start the stack, from infra/:  ./scripts/deploy.sh
-    4. read the generated keys:  ssh ubuntu@${oci_core_public_ip.this.ip_address} \
-         'sudo /srv/franker/scripts/print-keys.sh'
-    5. put the url + anon key into the web app's .env when the client is migrated
+    3. put the repo on the box:  see "getting the repo onto the box" in infra/README.md
+    4. deploy:  cd /srv/franker/repo && sudo infra/scripts/deploy.sh
+    5. read the generated keys:  sudo /srv/franker/repo/infra/scripts/print-keys.sh
   EOT
 }

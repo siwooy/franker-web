@@ -21,18 +21,21 @@ packages:
   - apt-transport-https
 
 write_files:
-  - path: /srv/franker/stack.env
+  # Settings used to live here. They now come from the repo's infra/config.env,
+  # rendered into /srv/franker/stack.env by infra/scripts/deploy.sh, so that
+  # changing a domain is a commit rather than a rebuild. These are kept only as
+  # a record of what terraform was asked for.
+  - path: /srv/franker/.terraform-vars
     permissions: '0644'
     content: |
-      # written by cloud-init from terraform variables
-      FRANKER_DOMAIN=${domain}
-      FRANKER_ACME_EMAIL=${acme_email}
-      FRANKER_SUPABASE_REF=${supabase_ref}
-      FRANKER_STUDIO_ENABLED=${studio_enabled}
-      FRANKER_BACKUPS_ENABLED=${enable_backups}
-      FRANKER_BACKUP_BUCKET=${backup_bucket}
-      FRANKER_BACKUP_RETENTION_DAYS=${backup_retention}
-      FRANKER_REGION=${region}
+      domain=${domain}
+      acme_email=${acme_email}
+      supabase_ref=${supabase_ref}
+      studio_enabled=${studio_enabled}
+      backups=${enable_backups}
+      backup_bucket=${backup_bucket}
+      backup_retention=${backup_retention}
+      region=${region}
 
   - path: /etc/apt/apt.conf.d/51franker-unattended
     permissions: '0644'
@@ -58,7 +61,7 @@ runcmd:
       echo "WARNING: data volume never appeared; staying on the boot volume" >&2
       mkdir -p /srv/franker
     fi
-  - mkdir -p /srv/franker/app /srv/franker/data /srv/franker/scripts /srv/franker/stack /srv/franker/migrations
+  - mkdir -p /srv/franker/app /srv/franker/repo /srv/franker/www /srv/franker/backups
 
   # ---- swap: small, just so a compile or a vacuum can't OOM the box
   - |
