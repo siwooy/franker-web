@@ -15,6 +15,8 @@ import {
   type Data,
   type FeedTab,
   type ID,
+  type Invite,
+  type JoinRequest,
   type MediaRef,
   type Message,
   type MessageMedia,
@@ -236,9 +238,17 @@ export interface FrankerActions {
   createClub: (input: { name: string; where: string; avatarId?: ID }) => Club;
   updateClub: (id: ID, patch: Partial<Club>) => void;
   deleteClub: (id: ID) => void;
-  /** local: a name on the roster; server: an existing account */
+  /** local only: a name written on the roster of a club on this device */
   addMember: (clubId: ID, who: { name: string } | { personId: ID }) => Person | undefined;
   removeMember: (clubId: ID, personId: ID) => void;
+
+  /* The three ways into a club, and the two ways to answer one. Nothing here
+     writes a roster directly — that is the point. */
+  inviteToClub: (clubId: ID, who: { personId: ID } | { email: string }) => void;
+  answerInvite: (inviteId: ID, accept: boolean) => void;
+  revokeInvite: (inviteId: ID) => void;
+  requestToJoin: (clubId: ID, note?: string) => void;
+  answerRequest: (requestId: ID, approve: boolean) => void;
 
   addAttachment: (item: PostItem) => void;
   updateAttachment: (id: ID, patch: Partial<PostItem>) => void;
@@ -645,6 +655,104 @@ export function FrankerProvider({
         remote(backend.write.removeMember(clubId, personId));
       },
 
+      inviteToClub: (clubId, who) => {
+        const me = meNow();
+        if (!me) return;
+        const invite: Invite = {
+          id: uid(),
+          clubId,
+          personId: 'personId' in who ? who.personId : undefined,
+          email: 'email' in who ? who.email.trim().toLowerCase() : undefined,
+          invitedBy: me,
+          state: 'pending',
+          createdAt: Date.now(),
+        };
+        patchData((d) => ({ invites: [invite, ...d.invites] }));
+        flash(invite.email ? `invited ${invite.email}` : 'invitation sent');
+        remote(backend.write.inviteToClub(invite));
+      },
+
+      answerInvite: (inviteId, accept) => {
+        const d = dataRef.current;
+        const invite = d.invites.find((i) => i.id === inviteId);
+        const me = d.meId;
+        if (!invite || !me) return;
+        const room = d.threads.find((t) => t.kind === 'room' && t.clubId === invite.clubId)?.id || null;
+        patchData((prev) => ({
+          invites: prev.invites.map((i) =>
+            i.id === inviteId ? { ...i, state: accept ? 'accepted' : 'declined' } : i,
+          ),
+          clubs: accept
+            ? prev.clubs.map((c) =>
+                c.id === invite.clubId && !c.memberIds.includes(me)
+                  ? { ...c, memberIds: [...c.memberIds, me] }
+                  : c,
+              )
+            : prev.clubs,
+          /* Joining a club is the one moment where following it is obviously
+             what you meant. Leaving does not unfollow — that is a separate thing. */
+          follows:
+            accept && !prev.follows.includes(invite.clubId)
+              ? [...prev.follows, invite.clubId]
+              : prev.follows,
+          postTo: accept ? prev.postTo || invite.clubId : prev.postTo,
+        }));
+        const club = clubById(d, invite.clubId);
+        flash(accept ? `you're in ${club?.name || 'the club'}` : 'invitation declined');
+        remote(backend.write.answerInvite(inviteId, accept, room));
+      },
+
+      revokeInvite: (inviteId) => {
+        patchData((d) => ({
+          invites: d.invites.map((i) => (i.id === inviteId ? { ...i, state: 'revoked' } : i)),
+        }));
+        remote(backend.write.revokeInvite(inviteId));
+      },
+
+      requestToJoin: (clubId, note = '') => {
+        const me = meNow();
+        if (!me) return;
+        const request: JoinRequest = {
+          id: uid(),
+          clubId,
+          personId: me,
+          note: note.trim(),
+          state: 'pending',
+          createdAt: Date.now(),
+        };
+        patchData((d) => ({ joinRequests: [request, ...d.joinRequests] }));
+        flash('asked to join');
+        remote(backend.write.requestToJoin(request));
+      },
+
+      answerRequest: (requestId, approve) => {
+        const d = dataRef.current;
+        const request = d.joinRequests.find((r) => r.id === requestId);
+        if (!request) return;
+        const room = d.threads.find((t) => t.kind === 'room' && t.clubId === request.clubId)?.id || null;
+        /* The same server function covers both, because both end a pending
+           request — but taking your own back is not being turned down, and the
+           screen should not say it was. */
+        const mine = request.personId === d.meId;
+        patchData((prev) => ({
+          joinRequests: prev.joinRequests.map((r) =>
+            r.id === requestId
+              ? { ...r, state: approve ? 'approved' : mine ? 'withdrawn' : 'declined' }
+              : r,
+          ),
+          clubs: approve
+            ? prev.clubs.map((c) =>
+                c.id === request.clubId && !c.memberIds.includes(request.personId)
+                  ? { ...c, memberIds: [...c.memberIds, request.personId] }
+                  : c,
+              )
+            : prev.clubs,
+        }));
+        const who = personById(d, request.personId);
+        flash(approve ? `${who?.name || 'they'} joined` : mine ? 'request taken back' : 'request declined');
+        remote(backend.write.answerRequest(request, approve, room));
+      },
+
       addAttachment: (item) => {
         updateUi((s) => ({ attachments: [...s.attachments, item], moreMenu: false, sketchOpen: false }));
         composerRef.current?.focus();
@@ -1017,6 +1125,10 @@ export function FrankerProvider({
       updateClub: 'edit a club',
       deleteClub: 'delete a club',
       removeMember: 'remove a member',
+      requestToJoin: 'ask to join a club',
+      answerInvite: 'answer an invitation',
+      answerRequest: 'answer a request',
+      revokeInvite: 'withdraw an invitation',
       threadWith: 'send a message',
       threadForClub: 'open a club room',
       sendMsg: 'send a message',

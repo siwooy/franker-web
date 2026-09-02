@@ -4,8 +4,10 @@ import { KindBadge, PhotoFill, VideoPoster } from '@/components/feed/Media';
 import { PostCard } from '@/components/feed/PostCard';
 import { Avatar } from '@/components/primitives/Avatar';
 import { Btn, EmptyCard, Field, FormCard, Label, TextButton } from '@/components/primitives/Controls';
+import { JoinButton } from '@/components/primitives/JoinButton';
 import { BANNER_SCRIBBLE } from '@/components/primitives/Scribble';
 import type { PostItem, ProfileTab } from '@/data/types';
+import { pendingInvitesOf, pendingRequestsOf } from '@/lib/derive';
 import { pickFiles, putFile } from '@/lib/files';
 import { bytes, fileKind, handleFor, names, plural, since } from '@/lib/format';
 import { Hover } from '@/lib/hover';
@@ -216,6 +218,8 @@ export function ProfileScreen() {
             >
               <Icon name="reply" size={17} />
             </QuietSquare>
+
+            {isClub && club && <JoinButton clubId={club.id} />}
 
             <button
               type="button"
@@ -580,9 +584,11 @@ function ClubForm({ club, onDone }: { club: { id: string; name: string; where: s
 }
 
 /**
- * The club's roster — the people you can credit on a post. On this device a
- * member is a name you type; on a server a member is an account, so the field
- * finds one instead.
+ * The club's roster, and the door beside it. On this device a member is a name
+ * you type, because there is nobody else to ask. On a server nobody is put on a
+ * roster without agreeing to it: a member sends an invitation — to an account
+ * by @username, or to an email address that has not signed up yet — and the
+ * people asking to come in are answered here too.
  */
 function Members({ clubId }: { clubId: string }) {
   const { data, actions, mode } = useFranker();
@@ -591,34 +597,47 @@ function Members({ clubId }: { clubId: string }) {
   const [name, setName] = useState('');
   if (!club) return null;
 
-  const q = name.trim().toLowerCase();
+  const server = mode === 'server';
+  const iAmIn = !!data.meId && club.memberIds.includes(data.meId);
+  const invites = pendingInvitesOf(data, clubId);
+  const requests = pendingRequestsOf(data, clubId);
+
+  const typed = name.trim().toLowerCase();
+  const isEmail = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(typed);
   const candidates =
-    mode === 'server' && q
+    server && typed && !isEmail
       ? data.people
           .filter((p) => !club.memberIds.includes(p.id))
-          .filter((p) => `${p.name} ${p.handle}`.toLowerCase().includes(q))
+          .filter((p) => !invites.some((i) => i.personId === p.id))
+          .filter((p) => `${p.name} ${p.handle}`.toLowerCase().includes(typed))
           .slice(0, 6)
       : [];
 
   const add = () => {
-    const trimmed = name.trim();
-    if (!trimmed) return;
-    if (mode === 'server') {
-      const exact = candidates.find((p) => p.handle === `@${q.replace(/^@/, '')}`) || candidates[0];
+    if (!typed) return;
+    if (server) {
+      if (isEmail) {
+        actions.inviteToClub(clubId, { email: typed });
+        setName('');
+        setAdding(false);
+        return;
+      }
+      const exact = candidates.find((p) => p.handle === `@${typed.replace(/^@/, '')}`) || candidates[0];
       if (!exact) return;
       pick(exact.id);
       return;
     }
     actions.requireMe('add a member', () => {
-      actions.addMember(clubId, { name: trimmed.toLowerCase() });
+      actions.addMember(clubId, { name: typed });
       setName('');
       setAdding(false);
     });
   };
 
   const pick = (personId: string) => {
-    actions.requireMe('add a member', () => {
-      actions.addMember(clubId, { personId });
+    actions.requireMe(server ? 'invite somebody' : 'add a member', () => {
+      if (server) actions.inviteToClub(clubId, { personId });
+      else actions.addMember(clubId, { personId });
       setName('');
       setAdding(false);
     });
@@ -637,9 +656,12 @@ function Members({ clubId }: { clubId: string }) {
     >
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '2px 2px 4px' }}>
         <div style={{ fontSize: 12, fontWeight: 700, color: C.quietText }}>members</div>
-        <TextButton style={{ marginLeft: 'auto' }} onClick={() => setAdding((v) => !v)}>
-          {adding ? 'cancel' : 'add member'}
-        </TextButton>
+        {/* only somebody already inside can open the door */}
+        {(!server || iAmIn) && (
+          <TextButton style={{ marginLeft: 'auto' }} onClick={() => setAdding((v) => !v)}>
+            {adding ? 'cancel' : server ? 'invite' : 'add member'}
+          </TextButton>
+        )}
       </div>
 
       {adding && (
@@ -650,16 +672,26 @@ function Members({ clubId }: { clubId: string }) {
               value={name}
               onChange={(e) => setName(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && add()}
-              placeholder={mode === 'server' ? 'their name or @username' : 'their name'}
+              placeholder={server ? '@username, or an email address' : 'their name'}
               style={{ padding: '9px 12px' }}
             />
-            <Btn size="sm" onClick={add} disabled={mode === 'server' ? !candidates.length : !name.trim()}>
-              add
+            <Btn
+              size="sm"
+              onClick={add}
+              disabled={server ? !isEmail && !candidates.length : !typed}
+            >
+              {server ? 'invite' : 'add'}
             </Btn>
           </div>
-          {mode === 'server' && q && !candidates.length && (
+          {server && isEmail && (
+            <div style={{ fontSize: 12, color: C.quietText, paddingLeft: 2, lineHeight: 1.5 }}>
+              nothing is emailed yet — the invitation waits here until somebody signs up with
+              that address, then it is theirs to accept.
+            </div>
+          )}
+          {server && typed && !isEmail && !candidates.length && (
             <div style={{ fontSize: 12, color: C.quietText, paddingLeft: 2 }}>
-              nobody by that name has an account yet
+              nobody by that name has an account — try their email address
             </div>
           )}
           {candidates.map((p) => (
@@ -737,6 +769,88 @@ function Members({ clubId }: { clubId: string }) {
           </div>
         );
       })}
+
+      {/* Sent, and not yet answered. Visible to the club so nobody invites the
+          same person three times. */}
+      {iAmIn && invites.length > 0 && (
+        <>
+          <Divider>invited</Divider>
+          {invites.map((i) => {
+            const who = i.personId ? personById(data, i.personId) : undefined;
+            return (
+              <div key={i.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '5px 2px' }}>
+                <Avatar
+                  name={who?.name || i.email || '?'}
+                  fileId={who?.avatarId}
+                  size={26}
+                  radius="10px 8px 11px 9px"
+                  bg={C.soft}
+                />
+                <div
+                  style={{
+                    flex: 1,
+                    minWidth: 0,
+                    fontSize: 14,
+                    fontWeight: 700,
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  {who?.name || i.email}
+                  <span style={{ color: C.quietText, fontWeight: 400 }}>
+                    {' · '}
+                    {who ? 'waiting on them' : 'waiting on an account'}
+                  </span>
+                </div>
+                <TextButton onClick={() => actions.revokeInvite(i.id)}>withdraw</TextButton>
+              </div>
+            );
+          })}
+        </>
+      )}
+
+      {/* Asked to come in. Only a member sees these — the read policy says so. */}
+      {iAmIn && requests.length > 0 && (
+        <>
+          <Divider>asking to join</Divider>
+          {requests.map((r) => {
+            const who = personById(data, r.personId);
+            return (
+              <div key={r.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '5px 2px' }}>
+                <Avatar
+                  name={who?.name || '?'}
+                  fileId={who?.avatarId}
+                  size={26}
+                  radius="10px 8px 11px 9px"
+                  title={who?.name}
+                  onClick={() => who && actions.openProfile(who.id)}
+                />
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontSize: 14, fontWeight: 700 }}>{who?.name || 'somebody'}</div>
+                  {!!r.note && (
+                    <div style={{ fontSize: 12, color: C.quietText, lineHeight: 1.5 }}>{r.note}</div>
+                  )}
+                </div>
+                <Btn size="sm" onClick={() => actions.answerRequest(r.id, true)}>
+                  let them in
+                </Btn>
+                <TextButton onClick={() => actions.answerRequest(r.id, false)}>no</TextButton>
+              </div>
+            );
+          })}
+        </>
+      )}
+    </div>
+  );
+}
+
+/** a labelled hairline inside the roster card */
+function Divider({ children }: { children: React.ReactNode }) {
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 2px 2px' }}>
+      <div style={{ fontSize: 12, fontWeight: 700, color: C.quietText }}>{children}</div>
+      <div style={{ flex: 1, height: 1, background: C.hairline }} />
     </div>
   );
 }

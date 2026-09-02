@@ -27,6 +27,8 @@ import {
   type ProfileRow,
   type ReactionRow,
   type Rows,
+  type InviteRow,
+  type JoinRequestRow,
   type SaveRow,
   type SessionRow,
   type ThreadRow,
@@ -101,6 +103,8 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
       todos,
       sessions,
       saves,
+      invites,
+      joinRequests,
     ] = await Promise.all([
       all<ProfileRow>('profiles'),
       all<ClubRow>('clubs'),
@@ -122,6 +126,10 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
       all<TodoRow>('todos'),
       all<SessionRow>('sessions'),
       all<SaveRow>('post_saves', '*', (q) => q.eq('profile_id', uidNow)),
+      // No filter on either: the read policies already narrow these to yours
+      // and your clubs', and asking for more would only be refused.
+      all<InviteRow>('club_invites'),
+      all<JoinRequestRow>('club_join_requests'),
     ]);
     let postTo: ID | null = null;
     try {
@@ -151,6 +159,8 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
       todos,
       sessions,
       saves,
+      invites,
+      joinRequests,
       postTo,
     };
   }
@@ -321,6 +331,15 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
     if (error) throw new Error(`${label}: ${error.message}`);
   }
 
+  /* A definer function raises with a sentence meant for the person who tripped
+     it — "they are already in this club" — so unlike `run` this does not prefix
+     the label onto something already readable. */
+  async function rpc(label: string, name: string, args: Record<string, unknown>) {
+    const { data, error } = await sb.rpc(name, args);
+    if (error) throw new Error(error.message || `${label} failed`);
+    return data;
+  }
+
   const write: Writes = {
     saveProfile: async (person, patch) => {
       const id = need();
@@ -358,22 +377,51 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
       if (Object.keys(row).length) await run('club', sb.from('clubs').update(row).eq('id', id));
     },
     deleteClub: async (id) => run('club', sb.from('clubs').delete().eq('id', id)),
-    addMember: async (clubId, person, roomThreadId) => {
-      await run(
-        'member',
-        sb.from('club_members').upsert({ club_id: clubId, profile_id: person.id }, { ignoreDuplicates: true }),
-      );
-      if (roomThreadId) {
-        await run(
-          'room',
-          sb
-            .from('thread_participants')
-            .upsert({ thread_id: roomThreadId, profile_id: person.id }, { ignoreDuplicates: true }),
-        );
-      }
+    /* There is no direct path onto a roster on a server — 0006 revoked the
+       insert. This is the local backend's "write a name on the list", and
+       reaching it here means a screen offered it in the wrong mode. */
+    addMember: async () => {
+      throw new Error('joining a club goes through an invitation');
     },
     removeMember: async (clubId, personId) =>
       run('member', sb.from('club_members').delete().match({ club_id: clubId, profile_id: personId })),
+
+    /* The doorway. Every one of these is a security definer function, and the
+       error it raises is written to be read by a person, so it goes straight
+       into the toast. The room a new member joins is handled in the same
+       transaction on the server — see 0006. */
+    inviteToClub: async (invite) => {
+      await rpc('invite', 'invite_to_club', {
+        target_club: invite.clubId,
+        target_profile: invite.personId ?? null,
+        target_email: invite.email ?? null,
+        new_id: invite.id,
+      });
+    },
+    answerInvite: async (inviteId, accept) => {
+      await rpc(
+        accept ? 'join' : 'invite',
+        accept ? 'accept_club_invite' : 'decline_club_invite',
+        { invite_id: inviteId },
+      );
+    },
+    revokeInvite: async (inviteId) => {
+      await rpc('invite', 'revoke_club_invite', { invite_id: inviteId });
+    },
+    requestToJoin: async (request) => {
+      await rpc('request', 'request_to_join', {
+        target_club: request.clubId,
+        note: request.note,
+        new_id: request.id,
+      });
+    },
+    answerRequest: async (request, approve) => {
+      await rpc(
+        'request',
+        approve ? 'approve_join_request' : 'decline_join_request',
+        { request_id: request.id },
+      );
+    },
     setFollow: async (id, isClub, on) => {
       const meNow = need();
       if (isClub) {

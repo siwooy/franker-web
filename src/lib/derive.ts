@@ -1,4 +1,4 @@
-import type { Data } from '@/data/types';
+import type { Data, ID, Invite, JoinRequest } from '@/data/types';
 import {
   clubById,
   flat,
@@ -23,6 +23,58 @@ export function openTodoCount(d: Data): number {
 
 export function unseenCount(d: Data): number {
   return unseenNotices(d).length;
+}
+
+/* ---------- getting into a club ---------- */
+
+export function isMemberOf(d: Data, clubId: ID): boolean {
+  return !!d.meId && !!clubById(d, clubId)?.memberIds.includes(d.meId);
+}
+
+/** an open invitation addressed to you for this club */
+export function inviteFor(d: Data, clubId: ID): Invite | undefined {
+  return d.invites.find(
+    (i) => i.state === 'pending' && i.clubId === clubId && i.personId === d.meId,
+  );
+}
+
+/** every open invitation waiting on you, newest first */
+export function invitesForMe(d: Data): Invite[] {
+  return d.invites.filter((i) => i.state === 'pending' && i.personId === d.meId);
+}
+
+/** what a club has sent that nobody has answered — the club page lists these */
+export function pendingInvitesOf(d: Data, clubId: ID): Invite[] {
+  return d.invites.filter(
+    (i) => i.state === 'pending' && i.clubId === clubId && i.personId !== d.meId,
+  );
+}
+
+/** your own open request to join, if you have one */
+export function requestFor(d: Data, clubId: ID): JoinRequest | undefined {
+  return d.joinRequests.find(
+    (r) => r.state === 'pending' && r.clubId === clubId && r.personId === d.meId,
+  );
+}
+
+/** people asking to join this club, for a member to answer */
+export function pendingRequestsOf(d: Data, clubId: ID): JoinRequest[] {
+  return d.joinRequests.filter(
+    (r) => r.state === 'pending' && r.clubId === clubId && r.personId !== d.meId,
+  );
+}
+
+/**
+ * What the button on a club you are looking at should say. One place, because
+ * four screens ask the same question and they must not disagree.
+ */
+export type DoorState = 'member' | 'invited' | 'requested' | 'open';
+
+export function doorState(d: Data, clubId: ID): DoorState {
+  if (isMemberOf(d, clubId)) return 'member';
+  if (inviteFor(d, clubId)) return 'invited';
+  if (requestFor(d, clubId)) return 'requested';
+  return 'open';
 }
 
 export interface HeaderCopy {

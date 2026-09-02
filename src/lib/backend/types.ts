@@ -3,6 +3,8 @@ import type {
   Comment,
   Data,
   ID,
+  Invite,
+  JoinRequest,
   Message,
   Person,
   Post,
@@ -58,6 +60,17 @@ export interface Writes {
   deleteClub(id: ID): Promise<void>;
   addMember(clubId: ID, person: Person, roomThreadId: ID | null): Promise<void>;
   removeMember(clubId: ID, personId: ID): Promise<void>;
+  /**
+   * The three ways into a club. None of these writes the roster directly —
+   * on a server every one is a security definer function that checks the
+   * thing that makes the join legitimate, because the client is not allowed
+   * to insert into club_members at all.
+   */
+  inviteToClub(invite: Invite): Promise<void>;
+  answerInvite(inviteId: ID, accept: boolean, roomThreadId: ID | null): Promise<void>;
+  revokeInvite(inviteId: ID): Promise<void>;
+  requestToJoin(request: JoinRequest): Promise<void>;
+  answerRequest(request: JoinRequest, approve: boolean, roomThreadId: ID | null): Promise<void>;
   setFollow(id: ID, isClub: boolean, on: boolean): Promise<void>;
   publish(post: Post): Promise<void>;
   deletePost(post: Post): Promise<void>;
@@ -133,6 +146,11 @@ export const NO_WRITES: Writes = {
   deleteClub: async () => undefined,
   addMember: async () => undefined,
   removeMember: async () => undefined,
+  inviteToClub: async () => undefined,
+  answerInvite: async () => undefined,
+  revokeInvite: async () => undefined,
+  requestToJoin: async () => undefined,
+  answerRequest: async () => undefined,
   setFollow: async () => undefined,
   publish: async () => undefined,
   deletePost: async () => undefined,
