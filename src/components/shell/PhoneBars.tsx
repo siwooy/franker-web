@@ -1,16 +1,16 @@
 import { Icon } from '@/components/icons/Icon';
 import { Avatar } from '@/components/primitives/Avatar';
-import { ME, type Screen } from '@/data/types';
-import { openTodoCount, unreadTotal } from '@/lib/derive';
+import type { Screen } from '@/data/types';
+import { openTodoCount, unreadTotal, unseenCount } from '@/lib/derive';
 import { Hover } from '@/lib/hover';
-import { personById, useFranker } from '@/state/store';
+import { me as meOf, useFranker } from '@/state/store';
 import { C, EASE, T } from '@/styles/theme';
 import { PHONE_NAV, activeNavKey } from './nav-model';
 
 /** phone only: avatar, mark, compose — pinned above the screen header */
 export function PhoneTopBar() {
   const { data, actions } = useFranker();
-  const me = personById(data, ME);
+  const me = meOf(data);
   return (
     <div
       style={{
@@ -32,7 +32,7 @@ export function PhoneTopBar() {
         size={34}
         radius="12px 9px 13px 10px"
         bg={C.ink}
-        onClick={() => actions.openProfile(ME)}
+        onClick={actions.openMe}
       />
       <img src="/logo-f.png" alt="franker" style={{ height: 30, width: 30, margin: '0 auto' }} />
       <Hover
@@ -67,6 +67,7 @@ export function PhoneTabBar() {
   const active = activeNavKey(ui.screen);
   const unread = unreadTotal(data);
   const todos = openTodoCount(data);
+  const unseen = unseenCount(data);
 
   return (
     <nav
@@ -86,14 +87,21 @@ export function PhoneTabBar() {
     >
       {PHONE_NAV.map((item) => {
         const on = active === item.key;
-        const dot = item.key === 'messages' ? unread > 0 : item.key === 'todo' ? todos > 0 : false;
+        const dot =
+          item.key === 'messages'
+            ? unread > 0
+            : item.key === 'todo'
+              ? todos > 0
+              : item.key === 'notifications'
+                ? unseen > 0
+                : false;
         return (
           <button
             key={item.key}
             type="button"
             aria-label={item.label}
             onClick={() =>
-              item.key === 'you' ? actions.openProfile(ME) : actions.go(item.key as Screen)
+              item.key === 'you' ? actions.openMe() : actions.go(item.key as Screen)
             }
             style={{
               flex: 1,

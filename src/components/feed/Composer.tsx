@@ -1,11 +1,11 @@
 import { Icon, type IconName } from '@/components/icons/Icon';
 import { Avatar } from '@/components/primitives/Avatar';
 import { Btn, EmptyCard, TextButton } from '@/components/primitives/Controls';
-import { ME, type ItemKind, type PostItem } from '@/data/types';
+import type { ItemKind, PostItem } from '@/data/types';
 import { pickFiles, putFile } from '@/lib/files';
 import { bytes, fileKind, logStamp, names, safeHref, uid } from '@/lib/format';
 import { Hover } from '@/lib/hover';
-import { clubById, clubMembers, personById, useFranker } from '@/state/store';
+import { clubById, clubMembers, me, personById, useFranker } from '@/state/store';
 import { C, EASE, T } from '@/styles/theme';
 import { PhotoFill, VideoPoster } from './Media';
 import { SketchPad } from './SketchPad';
@@ -23,7 +23,8 @@ const PEN_STROKE =
 const MASK = 'linear-gradient(90deg, rgba(0,0,0,0) 0, #000 9px, #000 calc(100% - 9px), rgba(0,0,0,0) 100%)';
 
 export function Composer() {
-  const { data, ui, actions, composerRef, vw } = useFranker();
+  const { data, ui, actions, composerRef, vw, mode } = useFranker();
+  const you = me(data);
   /* same gutters as PostCard, so the composer and the first post line up */
   const narrow = vw < 560;
   const left = 280 - ui.draft.length;
@@ -31,6 +32,18 @@ export function Composer() {
   const members = clubMembers(data, data.postTo);
   const can = !!club && (ui.draft.trim().length > 0 || ui.attachments.length > 0) && left >= 0;
   const live = can || ui.posting;
+
+  /* With a server, nothing is readable signed out, so the composer is the
+     place that says so rather than a menu of clubs that is not there. */
+  if (mode === 'server' && !data.meId) {
+    return (
+      <EmptyCard
+        title="you're looking around"
+        note="sign in to see what your clubs posted, or make an account and start one."
+        action={<Btn onClick={actions.openMe}>say who you are</Btn>}
+      />
+    );
+  }
 
   if (!data.clubs.length) {
     return (
@@ -45,7 +58,7 @@ export function Composer() {
   const attachFile = async (kind: ItemKind, accept: string) => {
     const [file] = await pickFiles(accept);
     if (!file) return;
-    const fileId = await putFile(file);
+    const fileId = await putFile(file, 'post');
     actions.addAttachment({
       id: uid(),
       kind,
@@ -98,12 +111,12 @@ export function Composer() {
       }}
     >
       <Avatar
-        name={personById(data, ME)?.name || 'you'}
-        fileId={personById(data, ME)?.avatarId}
+        name={you?.name || 'you'}
+        fileId={you?.avatarId}
         size={narrow ? 40 : 44}
         radius="15px 11px 14px 12px"
         bg={C.ink}
-        onClick={() => actions.openProfile(ME)}
+        onClick={actions.openMe}
       />
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>

@@ -2,7 +2,6 @@ import { useEffect, type MouseEvent } from 'react';
 import { Icon } from '@/components/icons/Icon';
 import { PhotoFill, VideoStage } from '@/components/feed/Media';
 import { Avatar } from '@/components/primitives/Avatar';
-import { ME } from '@/data/types';
 import { n, names, since } from '@/lib/format';
 import { Hover } from '@/lib/hover';
 import { clubById, mediaList, personById, useFranker } from '@/state/store';
@@ -33,8 +32,9 @@ export function Lightbox() {
   const post = data.posts.find((p) => p.id === item.postId);
   const club = clubById(data, item.clubId);
   const stop = (e: MouseEvent) => e.stopPropagation();
-  const liked = !!post?.likes.includes(ME);
-  const boosted = !!post?.boosts.includes(ME);
+  const my = data.meId || '';
+  const liked = !!post?.likes.includes(my);
+  const boosted = !!post?.boosts.includes(my);
 
   return (
     <div

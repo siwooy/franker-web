@@ -4,18 +4,25 @@ import {
   flat,
   followedClubs,
   isUnread,
+  me,
   nameOf,
   postsOf,
+  savedPosts,
+  unseenNotices,
   type UiState,
 } from '@/state/store';
 import { plural } from './format';
 
 export function unreadTotal(d: Data): number {
-  return d.threads.filter(isUnread).length;
+  return d.threads.filter((t) => isUnread(d, t)).length;
 }
 
 export function openTodoCount(d: Data): number {
   return d.todos.filter((t) => !t.done).length;
+}
+
+export function unseenCount(d: Data): number {
+  return unseenNotices(d).length;
 }
 
 export interface HeaderCopy {
@@ -32,6 +39,15 @@ export function headerCopy(d: Data, ui: UiState): HeaderCopy {
   switch (ui.screen) {
     case 'feed':
       return { title: 'feed', sub: '' };
+    case 'explore':
+      return {
+        title: 'explore',
+        sub: ui.query.trim()
+          ? `looking for "${ui.query.trim()}"`
+          : d.clubs.length
+            ? 'clubs, people and posts across the school'
+            : 'search, and what is going on',
+      };
     case 'clubs':
       return {
         title: 'clubs',
@@ -64,6 +80,13 @@ export function headerCopy(d: Data, ui: UiState): HeaderCopy {
           ? `${plural(files.length, 'attachment', 'attachments')} posted to your clubs`
           : 'no attachments yet',
       };
+    case 'notifications': {
+      const unseen = unseenCount(d);
+      return {
+        title: 'notifications',
+        sub: unseen ? `${unseen} new` : d.notices.length ? 'nothing new' : 'nothing yet',
+      };
+    }
     case 'messages':
       return {
         title: 'messages',
@@ -74,6 +97,14 @@ export function headerCopy(d: Data, ui: UiState): HeaderCopy {
         title: 'todo',
         sub: `${plural(openTodoCount(d), 'thing', 'things')} left across your clubs`,
       };
+    case 'saved': {
+      const count = savedPosts(d).length;
+      return { title: 'saved', sub: count ? plural(count, 'post', 'posts') : 'nothing saved yet' };
+    }
+    case 'settings': {
+      const you = me(d);
+      return { title: 'settings', sub: you ? `${you.name} · ${you.handle}` : 'this device' };
+    }
     case 'profile': {
       const isClub = ui.profileKind === 'club';
       const count = postsOf(d, ui.profileOf, isClub).length;

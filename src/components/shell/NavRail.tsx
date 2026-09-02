@@ -1,10 +1,10 @@
 import { Icon } from '@/components/icons/Icon';
 import { Avatar } from '@/components/primitives/Avatar';
-import { ME, type Screen } from '@/data/types';
-import { openTodoCount, unreadTotal } from '@/lib/derive';
+import type { Screen } from '@/data/types';
+import { openTodoCount, unreadTotal, unseenCount } from '@/lib/derive';
 import { plural } from '@/lib/format';
 import { Hover } from '@/lib/hover';
-import { personById, useFranker } from '@/state/store';
+import { me as meOf, useFranker } from '@/state/store';
 import { C, EASE, T } from '@/styles/theme';
 import { NAV, activeNavKey } from './nav-model';
 
@@ -19,9 +19,10 @@ export function NavRail({ compact, gap }: NavRailProps) {
   const { data, ui, actions } = useFranker();
   const active = activeNavKey(ui.screen);
   const label = compact ? 'none' : 'block';
-  const me = personById(data, ME);
+  const me = meOf(data);
   const unread = unreadTotal(data);
   const todos = openTodoCount(data);
+  const unseen = unseenCount(data);
 
   return (
     <nav
@@ -59,7 +60,13 @@ export function NavRail({ compact, gap }: NavRailProps) {
       <div style={{ display: 'flex', flexDirection: 'column', gap: 2, marginTop: -6, flex: 'none' }}>
         {NAV.map((item) => {
           const dot =
-            item.key === 'messages' ? unread > 0 : item.key === 'todo' ? todos > 0 : false;
+            item.key === 'messages'
+              ? unread > 0
+              : item.key === 'todo'
+                ? todos > 0
+                : item.key === 'notifications'
+                  ? unseen > 0
+                  : false;
           return (
             <Hover
               key={item.key}
@@ -67,7 +74,7 @@ export function NavRail({ compact, gap }: NavRailProps) {
               href="#"
               onClick={(e: React.MouseEvent) => {
                 e.preventDefault();
-                if (item.key === 'you') actions.openProfile(ME);
+                if (item.key === 'you') actions.openMe();
                 else actions.go(item.key as Screen);
               }}
               style={{
@@ -137,9 +144,7 @@ export function NavRail({ compact, gap }: NavRailProps) {
       {/* Signed out this is the only standing invitation to say who you are —
           everything else waits until you try to do something. */}
       <Hover
-        onClick={() =>
-          me ? actions.openProfile(ME) : actions.setUi({ setupOpen: true, setupReason: '' })
-        }
+        onClick={actions.openMe}
         style={{
           marginTop: 'auto',
           display: 'flex',

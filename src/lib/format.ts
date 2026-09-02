@@ -82,10 +82,31 @@ export function igSpan(i: number): number {
 }
 
 let counter = 0;
+/**
+ * A fresh id. A real uuid where the platform gives one, because the server's
+ * tables key on uuid columns and the id a post is born with on this device is
+ * the id it keeps there. The fallback only runs on very old browsers, where
+ * there is no server to disagree with.
+ */
 export function uid(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
   counter += 1;
   return `${Date.now().toString(36)}${counter.toString(36)}${Math.random().toString(36).slice(2, 7)}`;
 }
+
+/** "@mira" from a username, and a username from a handle */
+export function handleOf(username: string): string {
+  return '@' + username.replace(/^@+/, '');
+}
+
+export function usernameOf(handle: string): string {
+  return handle.replace(/^@+/, '').trim().toLowerCase();
+}
+
+/** the server's rule for usernames: a-z 0-9 _ , 3-20 long */
+export const USERNAME_RULE = /^[a-z0-9_]{3,20}$/;
 
 /** "now", "12m", "4h", "3d", "2w" — short and honest */
 export function since(ts: number): string {

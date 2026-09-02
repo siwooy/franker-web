@@ -2,12 +2,16 @@ import { useEffect } from 'react';
 import { Lightbox } from '@/components/overlays/Lightbox';
 import { ShareSheet, Toast } from '@/components/overlays/ShareSheet';
 import { ClubsScreen } from '@/components/screens/ClubsScreen';
+import { ExploreScreen } from '@/components/screens/ExploreScreen';
 import { FeedScreen } from '@/components/screens/FeedScreen';
 import { GalleryScreen } from '@/components/screens/GalleryScreen';
 import { FilesScreen, LogsScreen } from '@/components/screens/LogsScreen';
 import { MessagesScreen } from '@/components/screens/MessagesScreen';
+import { NotificationsScreen } from '@/components/screens/NotificationsScreen';
 import { PostScreen } from '@/components/screens/PostScreen';
 import { ProfileScreen } from '@/components/screens/ProfileScreen';
+import { SavedScreen } from '@/components/screens/SavedScreen';
+import { SettingsScreen } from '@/components/screens/SettingsScreen';
 import { SetupScreen } from '@/components/screens/SetupScreen';
 import { TodoScreen } from '@/components/screens/TodoScreen';
 import { NavRail } from '@/components/shell/NavRail';
@@ -35,15 +39,16 @@ function Franker() {
   const { data, ui, props, actions, vw } = useFranker();
   const screen = ui.screen;
 
-  /* a copied post link opens that post */
+  /* a copied post link opens that post — once whatever holds the posts has answered */
   useEffect(() => {
+    if (ui.booting) return;
     const match = /^#post-(.+)$/.exec(location.hash);
     if (!match) return;
     if (data.posts.some((p) => p.id === match[1])) actions.openPost(match[1]);
     history.replaceState(null, '', location.pathname + location.search);
-    // only on boot
+    // once, after boot
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [ui.booting]);
 
   /* No wall here on purpose. You can read the feed, open a club, look at the
      gallery and search without saying who you are; the sheet appears the first
@@ -99,6 +104,10 @@ function Franker() {
             }}
           >
             {screen === 'feed' && <FeedScreen />}
+            {screen === 'explore' && <ExploreScreen />}
+            {screen === 'notifications' && <NotificationsScreen />}
+            {screen === 'saved' && <SavedScreen />}
+            {screen === 'settings' && <SettingsScreen />}
             {screen === 'clubs' && <ClubsScreen />}
             {screen === 'gallery' && <GalleryScreen tileHeight={tileHeight} />}
             {screen === 'logs' && <LogsScreen />}

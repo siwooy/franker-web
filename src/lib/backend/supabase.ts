@@ -1,0 +1,761 @@
+import { createClient, type RealtimeChannel, type SupabaseClient } from '@supabase/supabase-js';
+import { EMPTY_DATA, type Data, type ID, type Post } from '@/data/types';
+import { clearBlobs, getBlob, saveBlobAs } from '../blobstore';
+import { uid } from '../format';
+import { clearData, exportData, hasLocalData, loadData } from '../storage';
+import {
+  BUCKET,
+  fileRef,
+  iso,
+  itemRows,
+  parseFileRef,
+  storagePath,
+  toData,
+  type AttachmentRow,
+  type ClubFollowRow,
+  type ClubMemberRow,
+  type ClubRow,
+  type CommentReactionRow,
+  type CommentRow,
+  type ContributorRow,
+  type ItemRow,
+  type MessageRow,
+  type ParticipantRow,
+  type PollVoteRow,
+  type PostRow,
+  type ProfileFollowRow,
+  type ProfileRow,
+  type ReactionRow,
+  type Rows,
+  type SaveRow,
+  type SessionRow,
+  type ThreadRow,
+  type TodoRow,
+} from './map';
+import type { Backend, FilePurpose, FileStore, ImportSummary, Writes } from './types';
+
+const POST_TO_KEY = 'franker.postTo';
+/** a signed url lasts an hour; hand out a fresh one a little before that */
+const SIGN_FOR = 3600;
+const RESIGN_AFTER = 50 * 60 * 1000;
+/** PostgREST hands back at most this many rows per request */
+const PAGE = 1000;
+
+/**
+ * The Supabase stack in infra/. Reading is school-wide, writing is scoped by
+ * the policies in infra/migrations — everything here runs as the signed-in
+ * account, so a query the policies refuse comes back as an error rather than
+ * as somebody else's data.
+ */
+export function createSupabaseBackend(url: string, anonKey: string): Backend {
+  const sb: SupabaseClient = createClient(url, anonKey, {
+    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
+  });
+
+  let me: string | null = null;
+  let mail: string | null = null;
+  const listeners = new Set<(data: Data) => void>();
+  let channel: RealtimeChannel | null = null;
+  let reloadTimer = 0;
+  let loading: Promise<Data> | null = null;
+
+  const need = (): string => {
+    if (!me) throw new Error('not signed in');
+    return me;
+  };
+
+  /* ---------- reading ---------- */
+
+  async function all<T>(table: string, select = '*', shape?: (q: any) => any): Promise<T[]> {
+    const out: T[] = [];
+    for (let from = 0; ; from += PAGE) {
+      let q = sb.from(table).select(select).range(from, from + PAGE - 1);
+      if (shape) q = shape(q);
+      const { data, error } = await q;
+      if (error) throw new Error(`${table}: ${error.message}`);
+      const rows = (data || []) as T[];
+      out.push(...rows);
+      if (rows.length < PAGE) return out;
+    }
+  }
+
+  async function loadRows(uidNow: string): Promise<Rows> {
+    const [
+      profiles,
+      clubs,
+      clubMembers,
+      clubFollows,
+      profileFollows,
+      followers,
+      posts,
+      contributors,
+      items,
+      pollVotes,
+      comments,
+      reactions,
+      commentReactions,
+      threads,
+      participants,
+      messages,
+      attachments,
+      todos,
+      sessions,
+      saves,
+    ] = await Promise.all([
+      all<ProfileRow>('profiles'),
+      all<ClubRow>('clubs'),
+      all<ClubMemberRow>('club_members'),
+      all<ClubFollowRow>('club_follows', '*', (q) => q.eq('profile_id', uidNow)),
+      all<ProfileFollowRow>('profile_follows', '*', (q) => q.eq('follower_id', uidNow)),
+      all<ProfileFollowRow>('profile_follows', '*', (q) => q.eq('followee_id', uidNow)),
+      all<PostRow>('posts', '*', (q) => q.order('created_at', { ascending: false })),
+      all<ContributorRow>('post_contributors'),
+      all<ItemRow>('post_items'),
+      all<PollVoteRow>('poll_votes'),
+      all<CommentRow>('comments'),
+      all<ReactionRow>('post_reactions'),
+      all<CommentReactionRow>('comment_reactions'),
+      all<ThreadRow>('threads'),
+      all<ParticipantRow>('thread_participants'),
+      all<MessageRow>('messages'),
+      all<AttachmentRow>('message_attachments'),
+      all<TodoRow>('todos'),
+      all<SessionRow>('sessions'),
+      all<SaveRow>('post_saves', '*', (q) => q.eq('profile_id', uidNow)),
+    ]);
+    let postTo: ID | null = null;
+    try {
+      postTo = localStorage.getItem(POST_TO_KEY);
+    } catch {
+      /* fine */
+    }
+    return {
+      me: uidNow,
+      profiles,
+      clubs,
+      clubMembers,
+      clubFollows,
+      profileFollows,
+      followers,
+      posts,
+      contributors,
+      items,
+      pollVotes,
+      comments,
+      reactions,
+      commentReactions,
+      threads,
+      participants,
+      messages,
+      attachments,
+      todos,
+      sessions,
+      saves,
+      postTo,
+    };
+  }
+
+  /** everything, as Data; one load at a time, the rest share it */
+  function load(): Promise<Data> {
+    if (!me) return Promise.resolve(EMPTY_DATA);
+    if (!loading) {
+      const who = me;
+      loading = loadRows(who)
+        .then((rows) => (me === who ? toData(rows) : EMPTY_DATA))
+        .finally(() => {
+          loading = null;
+        });
+    }
+    return loading;
+  }
+
+  function tell(data: Data) {
+    listeners.forEach((cb) => cb(data));
+  }
+
+  async function refresh() {
+    tell(await load());
+  }
+
+  /* Any change on any published table means "read again", coalesced, rather
+     than a hand-written patch per table. A school's worth of rows reloads in
+     well under a second and the result is always the server's truth. */
+  function scheduleReload() {
+    window.clearTimeout(reloadTimer);
+    reloadTimer = window.setTimeout(() => {
+      refresh().catch(() => undefined);
+    }, 400);
+  }
+
+  function listen() {
+    if (channel) return;
+    channel = sb
+      .channel('franker-changes')
+      .on('postgres_changes', { event: '*', schema: 'public' }, scheduleReload)
+      .subscribe();
+  }
+
+  function unlisten() {
+    if (channel) {
+      sb.removeChannel(channel).catch(() => undefined);
+      channel = null;
+    }
+  }
+
+  async function becomeSignedIn(id: string, email: string | null) {
+    me = id;
+    mail = email;
+    listen();
+    await refresh();
+  }
+
+  function becomeSignedOut() {
+    me = null;
+    mail = null;
+    unlisten();
+    signed.clear();
+    tell(EMPTY_DATA);
+  }
+
+  sb.auth.onAuthStateChange((event, session) => {
+    /* supabase-js asks that nothing here awaits one of its own calls */
+    window.setTimeout(() => {
+      if (event === 'SIGNED_OUT') becomeSignedOut();
+      else if (event === 'SIGNED_IN' && session?.user && session.user.id !== me) {
+        becomeSignedIn(session.user.id, session.user.email || null).catch(() => undefined);
+      } else if (event === 'USER_UPDATED' && session?.user) {
+        mail = session.user.email || null;
+      }
+    }, 0);
+  });
+
+  /* ---------- files ---------- */
+
+  const signed = new Map<ID, { url: string; at: number }>();
+  const signing = new Map<ID, Promise<string | null>>();
+
+  function publicUrl(bucket: string, path: string): string {
+    return sb.storage.from(bucket).getPublicUrl(path).data.publicUrl;
+  }
+
+  function urlSync(id: ID): string | null {
+    const ref = parseFileRef(id);
+    if (!ref) return null;
+    if (ref.bucket === BUCKET.avatar) return publicUrl(ref.bucket, ref.path);
+    const hit = signed.get(id);
+    return hit && Date.now() - hit.at < RESIGN_AFTER ? hit.url : null;
+  }
+
+  function fileUrl(id: ID): Promise<string | null> {
+    const ready = urlSync(id);
+    if (ready) return Promise.resolve(ready);
+    const ref = parseFileRef(id);
+    if (!ref) return Promise.resolve(null);
+    let inflight = signing.get(id);
+    if (!inflight) {
+      inflight = sb.storage
+        .from(ref.bucket)
+        .createSignedUrl(ref.path, SIGN_FOR)
+        .then(({ data, error }) => {
+          if (error || !data?.signedUrl) return null;
+          signed.set(id, { url: data.signedUrl, at: Date.now() });
+          return data.signedUrl;
+        })
+        .catch(() => null)
+        .finally(() => signing.delete(id));
+      signing.set(id, inflight);
+    }
+    return inflight;
+  }
+
+  function extOf(blob: Blob): string {
+    const name = (blob as File).name || '';
+    const fromName = name.includes('.') ? name.split('.').pop() || '' : '';
+    if (fromName) return fromName.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 8) || 'bin';
+    const sub = (blob.type.split('/')[1] || '').replace(/[^a-z0-9]/gi, '');
+    return sub ? sub.toLowerCase() : 'bin';
+  }
+
+  async function putFile(blob: Blob, purpose: FilePurpose): Promise<ID> {
+    const owner = need();
+    const bucket = BUCKET[purpose];
+    /* "<auth.uid()>/<uuid>.<ext>" — the first segment is what every write
+       policy checks; flattening it is what makes the upload fail */
+    const path = `${owner}/${uid()}.${extOf(blob)}`;
+    const { error } = await sb.storage.from(bucket).upload(path, blob, {
+      contentType: blob.type || 'application/octet-stream',
+      upsert: false,
+    });
+    if (error) throw new Error(error.message);
+    return fileRef(bucket, path);
+  }
+
+  const files: FileStore = {
+    put: putFile,
+    url: fileUrl,
+    urlSync,
+    remove: async (id) => {
+      const ref = parseFileRef(id);
+      if (!ref) return;
+      signed.delete(id);
+      await sb.storage.from(ref.bucket).remove([ref.path]);
+    },
+    blob: async (id) => {
+      const ref = parseFileRef(id);
+      if (!ref) return undefined;
+      const { data } = await sb.storage.from(ref.bucket).download(ref.path);
+      return data || undefined;
+    },
+    download: async (id, name) => {
+      const blob = await files.blob(id);
+      if (!blob) return false;
+      saveBlobAs(blob, name);
+      return true;
+    },
+  };
+
+  /* ---------- writing ---------- */
+
+  async function run(label: string, p: PromiseLike<{ error: { message: string } | null }>) {
+    const { error } = await p;
+    if (error) throw new Error(`${label}: ${error.message}`);
+  }
+
+  const write: Writes = {
+    saveProfile: async (person, patch) => {
+      const id = need();
+      const row: Partial<ProfileRow> = {};
+      if (patch.name !== undefined) row.name = patch.name;
+      if (patch.role !== undefined) row.role = patch.role;
+      if (patch.room !== undefined) row.room = patch.room;
+      if (patch.bio !== undefined) row.bio = patch.bio;
+      if ('avatarId' in patch) row.avatar_path = storagePath(patch.avatarId);
+      if (Object.keys(row).length) await run('profile', sb.from('profiles').update(row).eq('id', id));
+      void person;
+    },
+    createClub: async (club) => {
+      const id = need();
+      await run(
+        'club',
+        sb.from('clubs').insert({
+          id: club.id,
+          name: club.name,
+          where_when: club.where,
+          avatar_path: storagePath(club.avatarId),
+          created_by: id,
+        }),
+      );
+      await run(
+        'follow',
+        sb.from('club_follows').upsert({ profile_id: id, club_id: club.id }, { ignoreDuplicates: true }),
+      );
+    },
+    updateClub: async (id, patch) => {
+      const row: Partial<ClubRow> = {};
+      if (patch.name !== undefined) row.name = patch.name;
+      if (patch.where !== undefined) row.where_when = patch.where;
+      if ('avatarId' in patch) row.avatar_path = storagePath(patch.avatarId);
+      if (Object.keys(row).length) await run('club', sb.from('clubs').update(row).eq('id', id));
+    },
+    deleteClub: async (id) => run('club', sb.from('clubs').delete().eq('id', id)),
+    addMember: async (clubId, person, roomThreadId) => {
+      await run(
+        'member',
+        sb.from('club_members').upsert({ club_id: clubId, profile_id: person.id }, { ignoreDuplicates: true }),
+      );
+      if (roomThreadId) {
+        await run(
+          'room',
+          sb
+            .from('thread_participants')
+            .upsert({ thread_id: roomThreadId, profile_id: person.id }, { ignoreDuplicates: true }),
+        );
+      }
+    },
+    removeMember: async (clubId, personId) =>
+      run('member', sb.from('club_members').delete().match({ club_id: clubId, profile_id: personId })),
+    setFollow: async (id, isClub, on) => {
+      const meNow = need();
+      if (isClub) {
+        if (on)
+          await run(
+            'follow',
+            sb.from('club_follows').upsert({ profile_id: meNow, club_id: id }, { ignoreDuplicates: true }),
+          );
+        else await run('follow', sb.from('club_follows').delete().match({ profile_id: meNow, club_id: id }));
+      } else if (on) {
+        await run(
+          'follow',
+          sb
+            .from('profile_follows')
+            .upsert({ follower_id: meNow, followee_id: id }, { ignoreDuplicates: true }),
+        );
+      } else {
+        await run(
+          'follow',
+          sb.from('profile_follows').delete().match({ follower_id: meNow, followee_id: id }),
+        );
+      }
+    },
+    publish: async (post) => {
+      const meNow = need();
+      await run(
+        'post',
+        sb.from('posts').insert({
+          id: post.id,
+          club_id: post.clubId,
+          author_id: meNow,
+          body: post.text,
+          created_at: iso(post.createdAt),
+        }),
+      );
+      const people = [...new Set([meNow, ...post.personIds])];
+      await run(
+        'contributors',
+        sb.from('post_contributors').upsert(
+          people.map((profile_id) => ({ post_id: post.id, profile_id })),
+          { ignoreDuplicates: true },
+        ),
+      );
+      if (post.items.length) await run('attachments', sb.from('post_items').insert(itemRows(post)));
+    },
+    deletePost: async (post) => {
+      await run('post', sb.from('posts').delete().eq('id', post.id));
+      const paths = post.items.map((it) => storagePath(it.fileId)).filter((p): p is string => !!p);
+      if (paths.length) await sb.storage.from(BUCKET.post).remove(paths);
+    },
+    setReaction: async (postId, kind, on) => {
+      const meNow = need();
+      if (on)
+        await run(
+          kind,
+          sb
+            .from('post_reactions')
+            .upsert({ post_id: postId, profile_id: meNow, kind }, { ignoreDuplicates: true }),
+        );
+      else
+        await run(
+          kind,
+          sb.from('post_reactions').delete().match({ post_id: postId, profile_id: meNow, kind }),
+        );
+    },
+    addComment: async (postId, comment) => {
+      const meNow = need();
+      await run(
+        'reply',
+        sb.from('comments').insert({
+          id: comment.id,
+          post_id: postId,
+          author_id: meNow,
+          body: comment.text,
+          created_at: iso(comment.createdAt),
+        }),
+      );
+    },
+    setCommentLike: async (commentId, on) => {
+      const meNow = need();
+      if (on)
+        await run(
+          'like',
+          sb
+            .from('comment_reactions')
+            .upsert({ comment_id: commentId, profile_id: meNow }, { ignoreDuplicates: true }),
+        );
+      else
+        await run(
+          'like',
+          sb.from('comment_reactions').delete().match({ comment_id: commentId, profile_id: meNow }),
+        );
+    },
+    vote: async (itemId, optionId) => {
+      const meNow = need();
+      if (optionId)
+        await run(
+          'vote',
+          sb
+            .from('poll_votes')
+            .upsert({ item_id: itemId, profile_id: meNow, option_id: optionId }, { onConflict: 'item_id,profile_id' }),
+        );
+      else await run('vote', sb.from('poll_votes').delete().match({ item_id: itemId, profile_id: meNow }));
+    },
+    createThread: async (thread, participantIds) => {
+      const meNow = need();
+      await run(
+        'chat',
+        sb.from('threads').insert({
+          id: thread.id,
+          kind: thread.kind,
+          club_id: thread.kind === 'room' ? thread.clubId : null,
+          created_by: meNow,
+        }),
+      );
+      const ids = [...new Set([meNow, ...participantIds])];
+      await run(
+        'chat',
+        sb.from('thread_participants').upsert(
+          ids.map((profile_id) => ({
+            thread_id: thread.id,
+            profile_id,
+            last_read_at: profile_id === meNow ? iso(thread.readAt) : undefined,
+          })),
+          { ignoreDuplicates: true },
+        ),
+      );
+    },
+    sendMessage: async (threadId, message) => {
+      const meNow = need();
+      await run(
+        'message',
+        sb.from('messages').insert({
+          id: message.id,
+          thread_id: threadId,
+          author_id: meNow,
+          body: message.text,
+          share_post_id: message.sharePostId || null,
+          created_at: iso(message.createdAt),
+        }),
+      );
+      if (message.media.length) {
+        await run(
+          'attachment',
+          sb.from('message_attachments').insert(
+            message.media.map((m) => ({
+              message_id: message.id,
+              storage_path: storagePath(m.fileId) || '',
+              file_name: m.name,
+              mime: m.mime,
+            })),
+          ),
+        );
+      }
+      await write.markRead(threadId, message.createdAt);
+    },
+    markRead: async (threadId, at) => {
+      const meNow = need();
+      await run(
+        'read',
+        sb
+          .from('thread_participants')
+          .update({ last_read_at: iso(at) })
+          .match({ thread_id: threadId, profile_id: meNow }),
+      );
+    },
+    addTodo: async (todo) => {
+      const meNow = need();
+      await run(
+        'todo',
+        sb.from('todos').insert({
+          id: todo.id,
+          club_id: todo.clubId,
+          title: todo.title,
+          due: todo.due,
+          created_by: meNow,
+          created_at: iso(todo.createdAt),
+        }),
+      );
+    },
+    setTodoDone: async (id, done, at) =>
+      run(
+        'todo',
+        sb
+          .from('todos')
+          .update({ done, done_at: done ? iso(at) : null, due: done ? 'done just now' : 'no date yet' })
+          .eq('id', id),
+      ),
+    removeTodo: async (id) => run('todo', sb.from('todos').delete().eq('id', id)),
+    addSession: async (s) => {
+      const meNow = need();
+      await run(
+        'session',
+        sb.from('sessions').insert({
+          id: s.id,
+          club_id: s.clubId,
+          what: s.what,
+          when_text: s.when,
+          note: s.note,
+          created_by: meNow,
+        }),
+      );
+    },
+    removeSession: async (id) => run('session', sb.from('sessions').delete().eq('id', id)),
+    setSaved: async (postId, on) => {
+      const meNow = need();
+      if (on)
+        await run(
+          'save',
+          sb.from('post_saves').upsert({ post_id: postId, profile_id: meNow }, { ignoreDuplicates: true }),
+        );
+      else await run('save', sb.from('post_saves').delete().match({ post_id: postId, profile_id: meNow }));
+    },
+    markNoticesSeen: async (at) => {
+      const meNow = need();
+      await run('seen', sb.from('profiles').update({ notices_seen_at: iso(at) }).eq('id', meNow));
+    },
+  };
+
+  /* ---------- the one-time import from this device ---------- */
+
+  async function importLocal(): Promise<ImportSummary> {
+    const meNow = need();
+    const local = loadData();
+    const summary: ImportSummary = { clubs: 0, posts: 0, todos: 0, sessions: 0, files: 0, skipped: [] };
+    const clubIds = new Map<ID, ID>();
+
+    const others = local.people.filter((p) => p.id !== local.meId).length;
+    if (others) summary.skipped.push(`${others} roster ${others === 1 ? 'name' : 'names'} — on a server members are accounts`);
+    if (local.threads.length) summary.skipped.push('messages — they were to names, not accounts');
+
+    for (const club of local.clubs) {
+      const id = uid();
+      clubIds.set(club.id, id);
+      let avatarId: ID | undefined;
+      if (club.avatarId) {
+        const blob = await getBlob(club.avatarId);
+        if (blob) {
+          avatarId = await putFile(blob, 'avatar');
+          summary.files += 1;
+        }
+      }
+      await write.createClub({ ...club, id, avatarId, memberIds: [meNow] });
+      summary.clubs += 1;
+    }
+
+    for (const post of [...local.posts].reverse()) {
+      const clubId = clubIds.get(post.clubId);
+      if (!clubId) continue;
+      const items = [];
+      for (const it of post.items) {
+        const copy = { ...it, id: uid() };
+        if (it.fileId) {
+          const blob = await getBlob(it.fileId);
+          if (!blob) continue;
+          copy.fileId = await putFile(blob, 'post');
+          summary.files += 1;
+        }
+        if (copy.pollOptions) copy.pollOptions = copy.pollOptions.map((o) => ({ ...o, votes: [] }));
+        items.push(copy);
+      }
+      const fresh: Post = {
+        ...post,
+        id: uid(),
+        clubId,
+        personIds: [meNow],
+        items,
+        likes: [],
+        boosts: [],
+        comments: [],
+        landing: false,
+      };
+      await write.publish(fresh);
+      summary.posts += 1;
+    }
+
+    for (const t of local.todos) {
+      const clubId = clubIds.get(t.clubId);
+      if (!clubId) continue;
+      const id = uid();
+      await write.addTodo({ ...t, id, clubId });
+      if (t.done) await write.setTodoDone(id, true, t.doneAt || Date.now());
+      summary.todos += 1;
+    }
+
+    for (const s of local.sessions) {
+      const clubId = clubIds.get(s.clubId);
+      if (!clubId) continue;
+      await write.addSession({ ...s, id: uid(), clubId });
+      summary.sessions += 1;
+    }
+
+    clearData();
+    await clearBlobs().catch(() => undefined);
+    await refresh();
+    return summary;
+  }
+
+  /* ---------- the backend ---------- */
+
+  return {
+    mode: 'server',
+    files,
+    write,
+
+    boot: async () => {
+      const { data } = await sb.auth.getSession();
+      const user = data.session?.user;
+      if (!user) return EMPTY_DATA;
+      me = user.id;
+      mail = user.email || null;
+      listen();
+      return load();
+    },
+    onData: (cb) => {
+      listeners.add(cb);
+      return () => listeners.delete(cb);
+    },
+    refresh,
+    persist: (data) => {
+      try {
+        if (data.postTo) localStorage.setItem(POST_TO_KEY, data.postTo);
+        else localStorage.removeItem(POST_TO_KEY);
+      } catch {
+        /* fine */
+      }
+    },
+
+    signUp: async ({ email, password, username, name, role, avatarId }) => {
+      const { data, error } = await sb.auth.signUp({
+        email,
+        password,
+        options: { data: { username, name } },
+      });
+      if (error) throw new Error(error.message);
+      if (!data.session || !data.user) return { needsEmailConfirmation: true };
+      me = data.user.id;
+      mail = data.user.email || null;
+      if (role || avatarId) {
+        await run(
+          'profile',
+          sb.from('profiles').update({ role, avatar_path: storagePath(avatarId) }).eq('id', me),
+        );
+      }
+      listen();
+      await refresh();
+      return { needsEmailConfirmation: false };
+    },
+    signIn: async (email, password) => {
+      const { data, error } = await sb.auth.signInWithPassword({ email, password });
+      if (error) throw new Error(error.message);
+      if (data.user) await becomeSignedIn(data.user.id, data.user.email || null);
+    },
+    signOut: async () => {
+      await sb.auth.signOut();
+      becomeSignedOut();
+    },
+    usernameAvailable: async (username) => {
+      const { data, error } = await sb.rpc('username_available', { candidate: username });
+      if (error) throw new Error(error.message);
+      return !!data;
+    },
+    setUsername: async (username) => {
+      const { error } = await sb.rpc('set_username', { candidate: username });
+      if (error) throw new Error(error.message);
+      await refresh();
+    },
+    changePassword: async (password) => {
+      const { error } = await sb.auth.updateUser({ password });
+      if (error) throw new Error(error.message);
+    },
+    email: () => mail,
+
+    exportAll: (data) => exportData(data),
+    resetAll: async () => {
+      await sb.auth.signOut().catch(() => undefined);
+      becomeSignedOut();
+      clearData();
+      await clearBlobs().catch(() => undefined);
+    },
+
+    importLocal,
+    hasLocalData: () => hasLocalData(),
+  };
+}

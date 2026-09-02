@@ -10,7 +10,7 @@ import {
 } from 'react';
 import {
   EMPTY_DATA,
-  ME,
+  LOCAL_ME,
   type Club,
   type Data,
   type FeedTab,
@@ -18,6 +18,7 @@ import {
   type MediaRef,
   type Message,
   type MessageMedia,
+  type Notice,
   type Person,
   type Post,
   type PostItem,
@@ -27,9 +28,9 @@ import {
   type Thread,
   type Todo,
 } from '@/data/types';
-import { handleFor, joinedStamp, uid } from '@/lib/format';
-import { deleteFile } from '@/lib/files';
-import { exportData, loadData, resetAll, saveData } from '@/lib/storage';
+import { backend, type ImportSummary, type SignUpInput } from '@/lib/backend';
+import { deleteFile, putFile } from '@/lib/files';
+import { handleFor, handleOf, joinedStamp, uid } from '@/lib/format';
 
 export interface FrankerProps {
   showRightRail?: boolean;
@@ -46,6 +47,9 @@ export interface UiState {
   profileKind: 'person' | 'club';
   profileTab: ProfileTab;
   tab: FeedTab;
+
+  /** the server has not answered yet — the feed scribbles itself in */
+  booting: boolean;
 
   draft: string;
   contributors: ID[];
@@ -87,10 +91,11 @@ export interface UiState {
 const initialUi: UiState = {
   screen: 'feed',
   backTo: 'feed',
-  profileOf: ME,
+  profileOf: '',
   profileKind: 'person',
   profileTab: 'posts',
   tab: 'for you',
+  booting: backend.mode === 'server',
   draft: '',
   contributors: [],
   attachments: [],
@@ -131,7 +136,11 @@ export function clubById(data: Data, id: ID | undefined): Club | undefined {
 }
 
 export function me(data: Data): Person | undefined {
-  return personById(data, ME);
+  return data.meId ? personById(data, data.meId) : undefined;
+}
+
+export function isMe(data: Data, id: ID | undefined): boolean {
+  return !!data.meId && id === data.meId;
 }
 
 /** a person or a club, whichever the id belongs to */
@@ -177,13 +186,23 @@ export function postsOf(data: Data, id: ID, isClub: boolean): Post[] {
     : data.posts.filter((p) => p.personIds.includes(id));
 }
 
+/** the posts you bookmarked, in the order you saved them */
+export function savedPosts(data: Data): Post[] {
+  return data.saved.map((id) => data.posts.find((p) => p.id === id)).filter((p): p is Post => !!p);
+}
+
+/** notices newer than the last time you looked */
+export function unseenNotices(data: Data): Notice[] {
+  return data.notices.filter((n) => n.createdAt > data.noticesSeenAt);
+}
+
 export function threadTitleId(t: Thread): ID {
   return (t.kind === 'room' ? t.clubId : t.personId) || '';
 }
 
-export function isUnread(t: Thread): boolean {
+export function isUnread(data: Data, t: Thread): boolean {
   const last = t.msgs[t.msgs.length - 1];
-  return !!last && last.personId !== ME && last.createdAt > t.readAt;
+  return !!last && last.personId !== data.meId && last.createdAt > t.readAt;
 }
 
 /** members of a club, minus you */
@@ -191,7 +210,7 @@ export function clubMembers(data: Data, clubId: ID | null): Person[] {
   const club = clubById(data, clubId || undefined);
   if (!club) return [];
   return club.memberIds
-    .filter((id) => id !== ME)
+    .filter((id) => id !== data.meId)
     .map((id) => personById(data, id))
     .filter((p): p is Person => !!p);
 }
@@ -206,6 +225,8 @@ export interface FrankerActions {
   goPost: () => void;
   goBack: () => void;
   openProfile: (id: ID, asClub?: boolean) => void;
+  /** your own page — or the sheet, when there is no you yet */
+  openMe: () => void;
   openPost: (id: ID) => void;
   flash: (msg: string) => void;
   toggleFollow: (id: ID) => void;
@@ -215,7 +236,8 @@ export interface FrankerActions {
   createClub: (input: { name: string; where: string; avatarId?: ID }) => Club;
   updateClub: (id: ID, patch: Partial<Club>) => void;
   deleteClub: (id: ID) => void;
-  addMember: (clubId: ID, name: string, role?: string) => Person;
+  /** local: a name on the roster; server: an existing account */
+  addMember: (clubId: ID, who: { name: string } | { personId: ID }) => Person | undefined;
   removeMember: (clubId: ID, personId: ID) => void;
 
   addAttachment: (item: PostItem) => void;
@@ -226,6 +248,7 @@ export interface FrankerActions {
 
   toggleLike: (postId: ID) => void;
   toggleBoost: (postId: ID) => void;
+  toggleSave: (postId: ID) => void;
   deletePost: (postId: ID) => void;
   togglePostMenu: (postId: ID) => void;
   toggleContributorsPanel: (postId: ID) => void;
@@ -250,6 +273,13 @@ export interface FrankerActions {
   requireMe: (reason: string, run: () => void) => void;
   /** dismiss the setup sheet and drop whatever it was standing in the way of */
   closeSetup: () => void;
+  /** make the profile — on this device, or as an account on the server */
+  signUp: (input: SignUpInput & { avatar?: Blob }) => Promise<void>;
+  signIn: (email: string, password: string) => Promise<void>;
+  signOut: () => Promise<void>;
+  setUsername: (username: string) => Promise<void>;
+  changePassword: (password: string) => Promise<void>;
+
   sendMsg: () => void;
   stageMsg: (media: MessageMedia) => void;
   unstageMsg: (fileId: ID) => void;
@@ -262,8 +292,11 @@ export interface FrankerActions {
   addSession: (input: { clubId: ID; when: string; what: string; note: string }) => void;
   removeSession: (id: ID) => void;
 
+  markNoticesSeen: () => void;
+
   exportEverything: () => void;
   resetEverything: () => void;
+  importFromDevice: () => Promise<ImportSummary>;
 }
 
 interface Ctx {
@@ -274,6 +307,8 @@ interface Ctx {
   composerRef: RefObject<HTMLTextAreaElement | null>;
   replyRef: RefObject<HTMLInputElement | null>;
   vw: number;
+  /** 'local' keeps everything on this device, 'server' talks to api.franker.club */
+  mode: 'local' | 'server';
 }
 
 const FrankerContext = createContext<Ctx | null>(null);
@@ -305,26 +340,70 @@ export function FrankerProvider({
   showEngagementCounts = true,
   defaultScreen = 'feed',
 }: FrankerProps & { children: ReactNode }) {
-  const [data, setData] = useState<Data>(loadData);
+  const [data, setData] = useState<Data>(EMPTY_DATA);
   const [ui, setUi_] = useState<UiState>(() => ({ ...initialUi, tab: defaultTab, screen: defaultScreen }));
 
   const dataRef = useRef(data);
   dataRef.current = data;
   const uiRef = useRef(ui);
   uiRef.current = ui;
+  /** true once the backend has answered, so the first render's empty state is not saved over real data */
+  const bootedRef = useRef(false);
 
   const composerRef = useRef<HTMLTextAreaElement | null>(null);
   const replyRef = useRef<HTMLInputElement | null>(null);
   /** the write that was interrupted by the setup sheet, waiting for a profile */
   const pendingRef = useRef<(() => void) | null>(null);
+  /** posts whose paper plane has not left the button yet — the server may echo them back early */
+  const inFlightRef = useRef<Set<ID>>(new Set());
   const vw = useViewportWidth();
 
   const timers = useRef<{ toast?: number; post?: number; land?: number; drop?: number; save?: number }>({});
 
+  /* boot: local answers straight away from localStorage; the server takes a moment */
+  useEffect(() => {
+    let live = true;
+    backend
+      .boot()
+      .then((d) => {
+        if (!live) return;
+        bootedRef.current = true;
+        setData(d);
+        setUi_((s) => ({ ...s, booting: false }));
+      })
+      .catch(() => {
+        if (!live) return;
+        bootedRef.current = true;
+        setUi_((s) => ({ ...s, booting: false, toast: "couldn't reach the server" }));
+      });
+    /* the server pushes fresh data after sign-in, sign-out and anyone's change */
+    const off = backend.onData((d) => {
+      if (!live) return;
+      bootedRef.current = true;
+      setData((prev) => ({
+        ...d,
+        /* the paper plane is mid-flight on this device only: a post that has
+           not dropped in yet stays out, one that is landing keeps landing */
+        posts: d.posts
+          .filter((p) => !inFlightRef.current.has(p.id))
+          .map((p) => {
+            const was = prev.posts.find((x) => x.id === p.id);
+            return was?.landing ? { ...p, landing: true } : p;
+          }),
+      }));
+      setUi_((s) => ({ ...s, booting: false }));
+    });
+    return () => {
+      live = false;
+      off();
+    };
+  }, []);
+
   /* every change is written back, coalesced so typing doesn't hammer localStorage */
   useEffect(() => {
+    if (!bootedRef.current) return;
     window.clearTimeout(timers.current.save);
-    timers.current.save = window.setTimeout(() => saveData(data), 250);
+    timers.current.save = window.setTimeout(() => backend.persist(data), 250);
   }, [data]);
 
   useEffect(() => {
@@ -352,6 +431,20 @@ export function FrankerProvider({
       timers.current.toast = window.setTimeout(() => setUi({ toast: '' }), 2100);
     };
 
+    /**
+     * The screen changes first and the server hears about it after. If the
+     * server says no — a policy, a lost connection — the screen says so and
+     * reads the truth back rather than keeping a change that never happened.
+     */
+    const remote = (p: Promise<unknown>) =>
+      p.catch((err: unknown) => {
+        console.warn(err);
+        flash(backend.mode === 'server' ? "that didn't save — reading back what the server has" : 'that failed');
+        backend.refresh().catch(() => undefined);
+      });
+
+    const meNow = (): ID | null => dataRef.current.meId;
+
     const openProfile = (id: ID, asClub = false) =>
       updateUi((s) => ({
         screen: 'profile',
@@ -373,14 +466,18 @@ export function FrankerProvider({
       }));
 
     const openThread = (id: ID) => {
+      const at = Date.now();
       setUi({ openThread: id, msgDraft: '', msgAttachOpen: false, msgStaged: [], newChatOpen: false });
+      const thread = dataRef.current.threads.find((t) => t.id === id);
       patchData((d) => ({
-        threads: d.threads.map((t) => (t.id === id ? { ...t, readAt: Date.now() } : t)),
+        threads: d.threads.map((t) => (t.id === id ? { ...t, readAt: at } : t)),
       }));
+      if (thread && isUnread(dataRef.current, thread)) remote(backend.write.markRead(id, at));
     };
 
     const ensureThread = (kind: 'dm' | 'room', subjectId: ID): ID => {
-      const existing = dataRef.current.threads.find((t) =>
+      const d = dataRef.current;
+      const existing = d.threads.find((t) =>
         kind === 'dm' ? t.personId === subjectId : t.clubId === subjectId,
       );
       if (existing) return existing.id;
@@ -392,7 +489,10 @@ export function FrankerProvider({
         msgs: [],
         readAt: Date.now(),
       };
-      patchData((d) => ({ threads: [thread, ...d.threads] }));
+      /* a room is for everyone in the club; a dm is the two of you */
+      const participants = kind === 'dm' ? [subjectId] : clubById(d, subjectId)?.memberIds || [];
+      patchData((prev) => ({ threads: [thread, ...prev.threads] }));
+      remote(backend.write.createThread(thread, participants));
       return thread.id;
     };
 
@@ -403,7 +503,7 @@ export function FrankerProvider({
      * itself once the profile exists (see the effect below the memo).
      */
     const gate = (reason: string, run: () => void) => {
-      if (dataRef.current.people.some((p) => p.id === ME)) {
+      if (meNow()) {
         run();
         return;
       }
@@ -422,12 +522,22 @@ export function FrankerProvider({
       },
       goBack: () => updateUi((s) => ({ screen: s.backTo || 'feed' })),
       openProfile,
+      openMe: () => {
+        const id = meNow();
+        if (id) openProfile(id);
+        else setUi({ setupOpen: true, setupReason: '' });
+      },
       openPost,
       flash,
-      toggleFollow: (id) =>
-        patchData((d) => ({
-          follows: d.follows.includes(id) ? d.follows.filter((f) => f !== id) : [...d.follows, id],
-        })),
+      toggleFollow: (id) => {
+        const d = dataRef.current;
+        const on = !d.follows.includes(id);
+        const isClub = d.clubs.some((c) => c.id === id);
+        patchData((prev) => ({
+          follows: on ? [...prev.follows, id] : prev.follows.filter((f) => f !== id),
+        }));
+        remote(backend.write.setFollow(id, isClub, on));
+      },
 
       setPostTo: (id) => {
         patchData(() => ({ postTo: id }));
@@ -438,43 +548,50 @@ export function FrankerProvider({
         /* closing here rather than in the sheet keeps the queued write alive —
            closeSetup() drops it, this does not */
         setUi({ setupOpen: false, setupReason: '' });
-        patchData((d) => {
-          const existing = personById(d, ME);
-          const now = Date.now();
-          const next: Person = {
-            id: ME,
-            name: patch.name ?? existing?.name ?? '',
-            handle: patch.handle ?? existing?.handle ?? handleFor(patch.name || 'you'),
-            role: patch.role ?? existing?.role ?? '',
-            room: patch.room ?? existing?.room ?? '',
-            joined: existing?.joined ?? joinedStamp(now),
-            bio: patch.bio ?? existing?.bio ?? '',
-            avatarId: 'avatarId' in patch ? patch.avatarId : existing?.avatarId,
-          };
-          return {
-            people: existing ? d.people.map((p) => (p.id === ME ? next : p)) : [next, ...d.people],
-          };
-        });
+        const d = dataRef.current;
+        const id = d.meId || LOCAL_ME;
+        const existing = personById(d, id);
+        const now = Date.now();
+        const next: Person = {
+          id,
+          name: patch.name ?? existing?.name ?? '',
+          handle: patch.handle ?? existing?.handle ?? handleFor(patch.name || 'you'),
+          role: patch.role ?? existing?.role ?? '',
+          room: patch.room ?? existing?.room ?? '',
+          joined: existing?.joined ?? joinedStamp(now),
+          bio: patch.bio ?? existing?.bio ?? '',
+          avatarId: 'avatarId' in patch ? patch.avatarId : existing?.avatarId,
+        };
+        patchData((prev) => ({
+          meId: id,
+          people: existing ? prev.people.map((p) => (p.id === id ? next : p)) : [next, ...prev.people],
+        }));
+        if (existing) remote(backend.write.saveProfile(next, patch));
       },
 
       createClub: ({ name, where, avatarId }) => {
+        const owner = meNow() || LOCAL_ME;
         const club: Club = {
           id: uid(),
           name,
           where,
           avatarId,
-          memberIds: [ME],
+          memberIds: [owner],
           createdAt: Date.now(),
+          createdBy: owner,
         };
         patchData((d) => ({
           clubs: [...d.clubs, club],
           follows: [...d.follows, club.id],
           postTo: d.postTo || club.id,
         }));
+        remote(backend.write.createClub(club));
         return club;
       },
-      updateClub: (id, patch) =>
-        patchData((d) => ({ clubs: d.clubs.map((c) => (c.id === id ? { ...c, ...patch } : c)) })),
+      updateClub: (id, patch) => {
+        patchData((d) => ({ clubs: d.clubs.map((c) => (c.id === id ? { ...c, ...patch } : c)) }));
+        remote(backend.write.updateClub(id, patch));
+      },
       deleteClub: (id) => {
         patchData((d) => ({
           clubs: d.clubs.filter((c) => c.id !== id),
@@ -487,31 +604,46 @@ export function FrankerProvider({
         }));
         setUi({ screen: 'clubs' });
         flash('club removed');
+        remote(backend.write.deleteClub(id));
       },
-      addMember: (clubId, name, role = '') => {
-        const person: Person = {
-          id: uid(),
-          name,
-          handle: handleFor(name),
-          role,
-          room: '',
-          joined: joinedStamp(Date.now()),
-          bio: '',
-        };
-        patchData((d) => ({
-          people: [...d.people, person],
-          clubs: d.clubs.map((c) =>
-            c.id === clubId ? { ...c, memberIds: [...c.memberIds, person.id] } : c,
+      addMember: (clubId, who) => {
+        const d = dataRef.current;
+        let person: Person | undefined;
+        let fresh = false;
+        if ('personId' in who) {
+          person = personById(d, who.personId);
+        } else {
+          person = {
+            id: uid(),
+            name: who.name,
+            handle: handleFor(who.name),
+            role: '',
+            room: '',
+            joined: joinedStamp(Date.now()),
+            bio: '',
+          };
+          fresh = true;
+        }
+        if (!person) return undefined;
+        const p = person;
+        const room = d.threads.find((t) => t.kind === 'room' && t.clubId === clubId)?.id || null;
+        patchData((prev) => ({
+          people: fresh ? [...prev.people, p] : prev.people,
+          clubs: prev.clubs.map((c) =>
+            c.id === clubId && !c.memberIds.includes(p.id) ? { ...c, memberIds: [...c.memberIds, p.id] } : c,
           ),
         }));
-        return person;
+        remote(backend.write.addMember(clubId, p, room));
+        return p;
       },
-      removeMember: (clubId, personId) =>
+      removeMember: (clubId, personId) => {
         patchData((d) => ({
           clubs: d.clubs.map((c) =>
             c.id === clubId ? { ...c, memberIds: c.memberIds.filter((m) => m !== personId) } : c,
           ),
-        })),
+        }));
+        remote(backend.write.removeMember(clubId, personId));
+      },
 
       addAttachment: (item) => {
         updateUi((s) => ({ attachments: [...s.attachments, item], moreMenu: false, sketchOpen: false }));
@@ -539,11 +671,12 @@ export function FrankerProvider({
         const d = dataRef.current;
         const text = s.draft.trim();
         const clubId = d.postTo;
-        if ((!text && !s.attachments.length) || text.length > 280 || !clubId) return;
+        const who = meNow();
+        if ((!text && !s.attachments.length) || text.length > 280 || !clubId || !who) return;
         const post: Post = {
           id: uid(),
           clubId,
-          personIds: [ME, ...s.contributors],
+          personIds: [who, ...s.contributors],
           text,
           items: s.attachments,
           createdAt: Date.now(),
@@ -555,9 +688,16 @@ export function FrankerProvider({
         window.clearTimeout(timers.current.land);
         window.clearTimeout(timers.current.drop);
         setUi({ draft: '', attachments: [], contributors: [], posting: true });
-        /* the post only drops into the feed once the paper plane has left the button */
+        /* the server can have it now; the feed shows it once the plane has left */
+        inFlightRef.current.add(post.id);
+        remote(backend.write.publish(post));
         timers.current.drop = window.setTimeout(() => {
-          patchData((prev) => ({ posts: [{ ...post, landing: true }, ...prev.posts] }));
+          inFlightRef.current.delete(post.id);
+          patchData((prev) =>
+            prev.posts.some((p) => p.id === post.id)
+              ? { posts: prev.posts.map((p) => (p.id === post.id ? { ...p, landing: true } : p)) }
+              : { posts: [{ ...post, landing: true }, ...prev.posts] },
+          );
           timers.current.land = window.setTimeout(
             () => mutatePost(post.id, (q) => ({ ...q, landing: false })),
             1300,
@@ -566,54 +706,81 @@ export function FrankerProvider({
         timers.current.post = window.setTimeout(() => setUi({ posting: false }), 3700);
       },
 
-      toggleLike: (postId) =>
+      toggleLike: (postId) => {
+        const who = meNow()!;
+        const on = !dataRef.current.posts.find((p) => p.id === postId)?.likes.includes(who);
         mutatePost(postId, (p) => ({
           ...p,
-          likes: p.likes.includes(ME) ? p.likes.filter((x) => x !== ME) : [...p.likes, ME],
-        })),
-      toggleBoost: (postId) =>
+          likes: on ? [...p.likes, who] : p.likes.filter((x) => x !== who),
+        }));
+        remote(backend.write.setReaction(postId, 'like', on));
+      },
+      toggleBoost: (postId) => {
+        const who = meNow()!;
+        const on = !dataRef.current.posts.find((p) => p.id === postId)?.boosts.includes(who);
         mutatePost(postId, (p) => ({
           ...p,
-          boosts: p.boosts.includes(ME) ? p.boosts.filter((x) => x !== ME) : [...p.boosts, ME],
-        })),
+          boosts: on ? [...p.boosts, who] : p.boosts.filter((x) => x !== who),
+        }));
+        remote(backend.write.setReaction(postId, 'boost', on));
+      },
+      toggleSave: (postId) => {
+        const on = !dataRef.current.saved.includes(postId);
+        patchData((d) => ({
+          saved: on ? [postId, ...d.saved] : d.saved.filter((x) => x !== postId),
+        }));
+        flash(on ? 'saved' : 'removed from saved');
+        remote(backend.write.setSaved(postId, on));
+      },
       deletePost: (postId) => {
         const post = dataRef.current.posts.find((p) => p.id === postId);
-        post?.items.forEach((it) => it.fileId && deleteFile(it.fileId).catch(() => undefined));
-        patchData((d) => ({ posts: d.posts.filter((p) => p.id !== postId) }));
+        if (!post) return;
+        patchData((d) => ({
+          posts: d.posts.filter((p) => p.id !== postId),
+          saved: d.saved.filter((x) => x !== postId),
+        }));
         updateUi((s) => ({
           postMenu: null,
           screen: s.screen === 'post' && s.openPost === postId ? s.backTo || 'feed' : s.screen,
         }));
         flash('post deleted');
+        if (backend.mode === 'local') {
+          post.items.forEach((it) => it.fileId && deleteFile(it.fileId).catch(() => undefined));
+        }
+        remote(backend.write.deletePost(post));
       },
       togglePostMenu: (postId) => updateUi((s) => ({ postMenu: s.postMenu === postId ? null : postId })),
       toggleContributorsPanel: (postId) =>
         updateUi((s) => ({ openContribs: s.openContribs === postId ? null : postId })),
       sendReply: (postId) => {
         const text = uiRef.current.replyDraft.trim();
-        if (!text) return;
+        const who = meNow();
+        if (!text || !who) return;
         setUi({ replyDraft: '' });
-        mutatePost(postId, (p) => ({
-          ...p,
-          comments: [
-            ...p.comments,
-            { id: uid(), personId: ME, text, createdAt: Date.now(), likes: [] },
-          ],
-        }));
+        const comment = { id: uid(), personId: who, text, createdAt: Date.now(), likes: [] };
+        mutatePost(postId, (p) => ({ ...p, comments: [...p.comments, comment] }));
+        remote(backend.write.addComment(postId, comment));
       },
-      toggleCommentLike: (postId, commentId) =>
+      toggleCommentLike: (postId, commentId) => {
+        const who = meNow()!;
+        const comment = dataRef.current.posts
+          .find((p) => p.id === postId)
+          ?.comments.find((c) => c.id === commentId);
+        const on = !comment?.likes.includes(who);
         mutatePost(postId, (p) => ({
           ...p,
           comments: p.comments.map((c) =>
             c.id === commentId
-              ? {
-                  ...c,
-                  likes: c.likes.includes(ME) ? c.likes.filter((x) => x !== ME) : [...c.likes, ME],
-                }
+              ? { ...c, likes: on ? [...c.likes, who] : c.likes.filter((x) => x !== who) }
               : c,
           ),
-        })),
-      vote: (postId, itemId, optionId) =>
+        }));
+        remote(backend.write.setCommentLike(commentId, on));
+      },
+      vote: (postId, itemId, optionId) => {
+        const who = meNow()!;
+        const item = dataRef.current.posts.find((p) => p.id === postId)?.items.find((i) => i.id === itemId);
+        const already = item?.pollOptions?.find((o) => o.id === optionId)?.votes.includes(who);
         mutatePost(postId, (p) => ({
           ...p,
           items: p.items.map((it) =>
@@ -624,15 +791,15 @@ export function FrankerProvider({
                   pollOptions: (it.pollOptions || []).map((o) => ({
                     ...o,
                     votes:
-                      o.id === optionId
-                        ? o.votes.includes(ME)
-                          ? o.votes.filter((v) => v !== ME)
-                          : [...o.votes, ME]
-                        : o.votes.filter((v) => v !== ME),
+                      o.id === optionId && !already
+                        ? [...o.votes.filter((v) => v !== who), who]
+                        : o.votes.filter((v) => v !== who),
                   })),
                 },
           ),
-        })),
+        }));
+        remote(backend.write.vote(itemId, already ? null : optionId));
+      },
 
       openLightbox: (list, at) => setUi({ lbList: list, lightbox: at }),
       closeLightbox: () => setUi({ lightbox: null, lbList: [] }),
@@ -644,7 +811,7 @@ export function FrankerProvider({
       shareTo: (threadId, postId) => {
         const entry: Message = {
           id: uid(),
-          personId: ME,
+          personId: meNow()!,
           text: '',
           createdAt: Date.now(),
           media: [],
@@ -652,10 +819,11 @@ export function FrankerProvider({
         };
         patchData((d) => ({
           threads: d.threads.map((t) =>
-            t.id === threadId ? { ...t, msgs: [...t.msgs, entry], readAt: Date.now() } : t,
+            t.id === threadId ? { ...t, msgs: [...t.msgs, entry], readAt: entry.createdAt } : t,
           ),
         }));
         updateUi((s) => ({ sentTo: { ...s.sentTo, [threadId]: true } }));
+        remote(backend.write.sendMessage(threadId, entry));
       },
 
       openThread,
@@ -676,22 +844,27 @@ export function FrankerProvider({
         if ((!text && !s.msgStaged.length) || !s.openThread) return;
         const entry: Message = {
           id: uid(),
-          personId: ME,
+          personId: meNow()!,
           text,
           createdAt: Date.now(),
           media: s.msgStaged,
         };
+        const threadId = s.openThread;
         patchData((d) => ({
           threads: d.threads.map((t) =>
-            t.id === s.openThread ? { ...t, msgs: [...t.msgs, entry], readAt: Date.now() } : t,
+            t.id === threadId ? { ...t, msgs: [...t.msgs, entry], readAt: entry.createdAt } : t,
           ),
         }));
         setUi({ msgDraft: '', msgStaged: [], msgAttachOpen: false });
+        remote(backend.write.sendMessage(threadId, entry));
       },
       stageMsg: (media) =>
         updateUi((s) => ({ msgStaged: [...s.msgStaged, media], msgAttachOpen: false })),
       unstageMsg: (fileId) =>
-        updateUi((s) => ({ msgStaged: s.msgStaged.filter((m) => m.fileId !== fileId) })),
+        updateUi((s) => {
+          if (s.msgStaged.some((m) => m.fileId === fileId)) deleteFile(fileId).catch(() => undefined);
+          return { msgStaged: s.msgStaged.filter((m) => m.fileId !== fileId) };
+        }),
       toggleMsgAttach: () => updateUi((s) => ({ msgAttachOpen: !s.msgAttachOpen })),
 
       addTodo: () => {
@@ -710,43 +883,122 @@ export function FrankerProvider({
         };
         setUi({ todoDraft: '' });
         patchData((prev) => ({ todos: [todo, ...prev.todos] }));
+        remote(backend.write.addTodo(todo));
       },
-      toggleTodo: (id) =>
+      toggleTodo: (id) => {
+        const was = dataRef.current.todos.find((t) => t.id === id);
+        if (!was) return;
+        const done = !was.done;
+        const at = Date.now();
         patchData((d) => ({
           todos: d.todos.map((t) =>
             t.id === id
-              ? {
-                  ...t,
-                  done: !t.done,
-                  doneAt: t.done ? undefined : Date.now(),
-                  due: t.done ? 'no date yet' : 'done just now',
-                }
+              ? { ...t, done, doneAt: done ? at : undefined, due: done ? 'done just now' : 'no date yet' }
               : t,
           ),
-        })),
-      removeTodo: (id) => patchData((d) => ({ todos: d.todos.filter((t) => t.id !== id) })),
+        }));
+        remote(backend.write.setTodoDone(id, done, at));
+      },
+      removeTodo: (id) => {
+        patchData((d) => ({ todos: d.todos.filter((t) => t.id !== id) }));
+        remote(backend.write.removeTodo(id));
+      },
 
       addSession: (input) => {
         const session: Session = { id: uid(), ...input };
         patchData((d) => ({ sessions: [...d.sessions, session] }));
+        remote(backend.write.addSession(session));
       },
-      removeSession: (id) => patchData((d) => ({ sessions: d.sessions.filter((s) => s.id !== id) })),
+      removeSession: (id) => {
+        patchData((d) => ({ sessions: d.sessions.filter((s) => s.id !== id) }));
+        remote(backend.write.removeSession(id));
+      },
+
+      markNoticesSeen: () => {
+        const d = dataRef.current;
+        if (!d.meId || !unseenNotices(d).length) return;
+        const at = Date.now();
+        patchData(() => ({ noticesSeenAt: at }));
+        remote(backend.write.markNoticesSeen(at));
+      },
 
       exportEverything: () => {
-        exportData(dataRef.current);
+        backend.exportAll(dataRef.current);
         flash('data exported');
       },
       resetEverything: () => {
-        resetAll().then(() => {
+        backend.resetAll().then(() => {
           setData(EMPTY_DATA);
-          setUi_({ ...initialUi });
+          setUi_({ ...initialUi, booting: false });
         });
+      },
+      importFromDevice: async () => {
+        const summary = await backend.importLocal();
+        flash(`uploaded ${summary.clubs} ${summary.clubs === 1 ? 'club' : 'clubs'} and ${summary.posts} ${summary.posts === 1 ? 'post' : 'posts'}`);
+        return summary;
       },
 
       requireMe: (reason, run) => gate(reason, run),
       closeSetup: () => {
         pendingRef.current = null;
         setUi({ setupOpen: false, setupReason: '' });
+      },
+
+      signUp: async (input) => {
+        if (backend.mode === 'local') {
+          const avatarId = input.avatar ? await putFile(input.avatar, 'avatar') : input.avatarId;
+          base.saveProfile({
+            name: input.name,
+            handle: input.username ? handleOf(input.username) : handleFor(input.name),
+            role: input.role,
+            avatarId,
+          });
+          return;
+        }
+        const { needsEmailConfirmation } = await backend.signUp(input);
+        if (needsEmailConfirmation) {
+          pendingRef.current = null;
+          setUi({ setupOpen: false, setupReason: '' });
+          flash('check your email to finish signing up');
+          return;
+        }
+        /* the picture could not go up before there was an account to own it */
+        if (input.avatar) {
+          try {
+            const avatarId = await putFile(input.avatar, 'avatar');
+            const who = personById(dataRef.current, dataRef.current.meId || undefined) || ({} as Person);
+            await backend.write.saveProfile(who, { avatarId });
+            await backend.refresh();
+          } catch (err) {
+            console.warn(err);
+            flash("signed up, but the picture didn't upload");
+          }
+        }
+        setUi({ setupOpen: false, setupReason: '' });
+      },
+      signIn: async (email, password) => {
+        await backend.signIn(email, password);
+        setUi({ setupOpen: false, setupReason: '' });
+      },
+      signOut: async () => {
+        pendingRef.current = null;
+        await backend.signOut();
+        setUi_({ ...initialUi, booting: false });
+        flash('signed out');
+      },
+      setUsername: async (username) => {
+        await backend.setUsername(username);
+        const who = meNow();
+        if (who) {
+          patchData((d) => ({
+            people: d.people.map((p) => (p.id === who ? { ...p, handle: handleOf(username) } : p)),
+          }));
+        }
+        flash(`you're ${handleOf(username)} now`);
+      },
+      changePassword: async (password) => {
+        await backend.changePassword(password);
+        flash('password changed');
       },
     };
 
@@ -756,6 +1008,7 @@ export function FrankerProvider({
       publish: 'post this',
       toggleLike: 'like a post',
       toggleBoost: 'boost a post',
+      toggleSave: 'save a post',
       deletePost: 'delete a post',
       sendReply: 'reply',
       toggleCommentLike: 'like a reply',
@@ -797,11 +1050,11 @@ export function FrankerProvider({
      fresh data rather than the state we were holding when it was blocked. */
   useEffect(() => {
     if (!pendingRef.current) return;
-    if (!data.people.some((p) => p.id === ME)) return;
+    if (!data.meId) return;
     const run = pendingRef.current;
     pendingRef.current = null;
     run();
-  }, [data.people]);
+  }, [data.meId]);
 
   /* menus close when you click anywhere outside their own box */
   useEffect(() => {
@@ -828,6 +1081,7 @@ export function FrankerProvider({
       composerRef,
       replyRef,
       vw,
+      mode: backend.mode,
     }),
     [data, ui, showRightRail, defaultTab, showEngagementCounts, defaultScreen, actions, vw],
   );
