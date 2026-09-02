@@ -3,6 +3,8 @@ import type {
   Comment,
   Data,
   ID,
+  Invite,
+  JoinRequest,
   LogRow,
   Message,
   Notice,
@@ -194,6 +196,23 @@ export interface SaveRow {
   profile_id: string;
   created_at: string;
 }
+export interface InviteRow {
+  id: string;
+  club_id: string;
+  invited_profile_id: string | null;
+  invited_email: string | null;
+  invited_by: string | null;
+  state: Invite['state'];
+  created_at: string;
+}
+export interface JoinRequestRow {
+  id: string;
+  club_id: string;
+  profile_id: string;
+  note: string;
+  state: JoinRequest['state'];
+  created_at: string;
+}
 
 export interface Rows {
   me: string;
@@ -216,6 +235,8 @@ export interface Rows {
   todos: TodoRow[];
   sessions: SessionRow[];
   saves: SaveRow[];
+  invites: InviteRow[];
+  joinRequests: JoinRequestRow[];
   /** everyone who follows me, for the notices */
   followers: ProfileFollowRow[];
   /** where the composer was pointed last time, kept on the device */
@@ -399,6 +420,32 @@ export function toData(rows: Rows): Data {
     .sort((a, b) => ms(b.created_at) - ms(a.created_at))
     .map((s) => s.post_id);
 
+  /* The read policy already decided what arrives here: an invitation you were
+     sent, or one sent by a club you are in. Both belong in Data — the first
+     because you answer it, the second because the club page lists it. */
+  const invites: Invite[] = [...rows.invites]
+    .sort((a, b) => ms(b.created_at) - ms(a.created_at))
+    .map((i) => ({
+      id: i.id,
+      clubId: i.club_id,
+      personId: i.invited_profile_id || undefined,
+      email: i.invited_email || undefined,
+      invitedBy: i.invited_by || undefined,
+      state: i.state,
+      createdAt: ms(i.created_at),
+    }));
+
+  const joinRequests: JoinRequest[] = [...rows.joinRequests]
+    .sort((a, b) => ms(b.created_at) - ms(a.created_at))
+    .map((r) => ({
+      id: r.id,
+      clubId: r.club_id,
+      personId: r.profile_id,
+      note: r.note || '',
+      state: r.state,
+      createdAt: ms(r.created_at),
+    }));
+
   const meRow = rows.profiles.find((p) => p.id === me);
 
   return {
@@ -411,6 +458,8 @@ export function toData(rows: Rows): Data {
     sessions,
     follows,
     saved,
+    invites,
+    joinRequests,
     notices: toNotices(rows, posts, clubs),
     noticesSeenAt: ms(meRow?.notices_seen_at),
     postTo: rows.postTo && clubs.some((c) => c.id === rows.postTo) ? rows.postTo : clubs.find((c) => c.memberIds.includes(me))?.id || null,
@@ -482,6 +531,38 @@ export function toNotices(rows: Rows, posts: Post[], clubs: Club[]): Notice[] {
       personId: m.added_by,
       clubId: m.club_id,
       createdAt: ms(m.joined_at),
+    });
+  }
+
+  /* An invitation waiting on you. The only notice with something to answer,
+     which is why it carries the row id. */
+  for (const i of rows.invites) {
+    if (i.state !== 'pending' || i.invited_profile_id !== me) continue;
+    out.push({
+      id: `invite:${i.id}`,
+      kind: 'invite',
+      personId: i.invited_by || me,
+      clubId: i.club_id,
+      refId: i.id,
+      createdAt: ms(i.created_at),
+    });
+  }
+
+  /* Somebody asking to join a club you are in. The read policy means a request
+     only reaches you if you are a member, so anything here is yours to answer. */
+  const mineToAnswer = new Set(
+    clubs.filter((c) => c.memberIds.includes(me)).map((c) => c.id),
+  );
+  for (const r of rows.joinRequests) {
+    if (r.state !== 'pending' || r.profile_id === me) continue;
+    if (!mineToAnswer.has(r.club_id)) continue;
+    out.push({
+      id: `request:${r.id}`,
+      kind: 'request',
+      personId: r.profile_id,
+      clubId: r.club_id,
+      refId: r.id,
+      createdAt: ms(r.created_at),
     });
   }
 

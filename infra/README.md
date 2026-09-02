@@ -143,14 +143,29 @@ up before there is an SMTP relay. Addresses are therefore unverified and there i
 no password reset. Point the `SMTP_*` settings at a relay, flip that to `false`,
 and redeploy when you want real verification.
 
-**Signup is open, and reading is school-wide.** These two together mean anyone
-who finds `api.franker.club` can register with an address they do not own and
-then read every post, profile, comment and club roster on the site. That is a
-known, accepted state for testing — it is not safe for real students. Before
-anyone who is not you has an account, add a gate: restrict signup to the
-school's mail domain, require an invite code in `handle_new_user()`, or add an
-`approved` flag that the read policies check. The security audit that recorded
-this is in `.gstack/security-reports/` (local, gitignored).
+**Signup is open, and reading is school-wide — on purpose.** franker is an open
+community. Anyone can register, and once registered they can read every post,
+profile, comment and club roster. That is the product: the "for you" feed is the
+whole school, and a club nobody outside it can see is not much of a club.
+
+**Clubs are what has a door.** There are exactly three ways onto a roster, and
+`0006_joining.sql` is the whole of it: a member invites an account by username, a
+member invites an email address that has not signed up yet, or somebody asks and
+a member says yes. The client cannot write `club_members` at all — 0006 revokes
+the insert and drops the last policy that allowed it — so every join goes through
+a `security definer` function that checks the one thing making it legitimate.
+Nobody ends up on a roster without having asked or agreed.
+
+Two consequences worth knowing. **Email invitations are not emailed.** There is
+no SMTP relay yet, so an invitation to an address sits in `club_invites` until
+somebody signs up with it; `handle_new_user()` then binds it to the new account
+and it becomes a normal pending invitation for them to accept. Tell people you
+invited them. Point `SMTP_*` at a relay and that stops being true.
+
+**Addresses are the one thing school-wide reading does not cover.** The read
+policy on `club_invites` is `invited_profile_id = auth.uid() or
+is_club_member(club_id)` — you see your own invitations, and a club sees the ones
+it sent. An email address never leaves the club that typed it.
 
 **Terraform is optional now.** `infra/terraform/` still builds a box from
 nothing — VCN, an Always Free Ampere instance, a data volume, a reserved IP, and
@@ -166,11 +181,14 @@ ssh into works, because `prepare.sh` converges it.
 `migrations/0004_tighten_access.sql` — access-control corrections from the security audit
 `migrations/0005_saves_notices_realtime.sql` — saved posts, when follows and rosters
 changed and who changed them, the rest of the tables in the realtime publication
+`migrations/0006_joining.sql` — invitations and join requests, and the removal of
+every direct write to a roster
 
 Shape: **clubs lead, people contribute.** Reading is school-wide, which is what
 the feed's "for you" tab means. Writing is scoped — you can only post to a club
-you belong to, and only edit what you wrote. Messages are the exception:
-readable only by the people in the thread.
+you belong to, and only edit what you wrote. Belonging is the thing you cannot
+give yourself: see `0006_joining.sql`. Messages are the other exception, readable
+only by the people in the thread.
 
 Row level security is on for every table, and the policies lean on three
 `security definer` predicates (`is_club_member`, `owns_post`, `in_thread`) so a
@@ -226,13 +244,23 @@ a change on either side knows what it is breaking:
    clubs, posts, files, todos and sessions up under the signed-in account, then
    clears the device. Roster names and messages cannot come — they were never
    accounts.
+7. **Joining.** Seven rpcs, no table writes: `invite_to_club`, `accept_club_invite`,
+   `decline_club_invite`, `revoke_club_invite`, `request_to_join`,
+   `approve_join_request`, `decline_join_request`. The client makes the row's uuid
+   and passes it in, the way it does for posts, so the screen can act on an
+   invitation before the read that confirms it. `decline_join_request` covers both
+   a member turning somebody down and somebody taking their own request back — the
+   function decides which from who is calling.
 
 Rooms: `threadForClub` creates the club's room with every current member as a
-participant, and adding a member adds them to the room. A room made before
-that rule (or by a member who could not see the roster) can leave someone out;
-the unique index then refuses a second room and the client says so. Removing a
-member does not remove them from the room, because only a participant may
-delete their own row — a rule worth a policy of its own if it matters.
+participant. A new member is added to the room by the same function that adds
+them to the roster, and it has to happen there — `thread_participants` only lets
+somebody already in a thread add to it, so a new member cannot put themselves in
+the room they just joined. A room made before that rule (or by a member who could
+not see the roster) can leave someone out; the unique index then refuses a second
+room and the client says so. Removing a member does not remove them from the
+room, because only a participant may delete their own row — a rule worth a policy
+of its own if it matters.
 
 ## Verified, and not
 

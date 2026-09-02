@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Icon } from '@/components/icons/Icon';
 import { Avatar } from '@/components/primitives/Avatar';
 import { Btn, EmptyCard, Field, FormCard, Label, TextButton } from '@/components/primitives/Controls';
+import { JoinButton } from '@/components/primitives/JoinButton';
 import type { Club } from '@/data/types';
 import { pickFiles, putFile } from '@/lib/files';
 import { plural, rad, since } from '@/lib/format';
@@ -154,27 +155,31 @@ function ClubCard({ club, index, quiet = false }: { club: Club; index: number; q
               {club.where ? ` · ${club.where}` : ''}
             </div>
           </div>
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              actions.toggleFollow(club.id);
-            }}
-            style={{
-              flex: 'none',
-              border: `1.5px solid ${C.ink}`,
-              background: follows ? 'none' : C.ink,
-              color: follows ? C.ink : C.page,
-              fontSize: 13,
-              fontWeight: 800,
-              padding: '7px 13px',
-              borderRadius: '11px 8px 10px 9px',
-              cursor: 'pointer',
-              transition: T,
-            }}
-          >
-            {follows ? 'following' : 'follow'}
-          </button>
+          <span style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 'none' }}>
+            <JoinButton clubId={club.id} size="sm" />
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                actions.toggleFollow(club.id);
+              }}
+              style={{
+                flex: 'none',
+                border: `1.5px solid ${C.ink}`,
+                background: follows ? 'none' : C.ink,
+                color: follows ? C.ink : C.page,
+                fontSize: 13,
+                fontWeight: 800,
+                padding: '7px 13px',
+                borderRadius: '11px 8px 10px 9px',
+                minHeight: 44,
+                cursor: 'pointer',
+                transition: T,
+              }}
+            >
+              {follows ? 'following' : 'follow'}
+            </button>
+          </span>
         </div>
         {!quiet && (
           <div style={{ display: 'flex', gap: 7, flexWrap: 'wrap' }}>

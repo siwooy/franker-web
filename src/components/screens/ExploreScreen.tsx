@@ -2,6 +2,7 @@ import { Icon } from '@/components/icons/Icon';
 import { PostCard } from '@/components/feed/PostCard';
 import { Avatar } from '@/components/primitives/Avatar';
 import { Btn, EmptyCard } from '@/components/primitives/Controls';
+import { JoinButton } from '@/components/primitives/JoinButton';
 import type { Club, Data, Person, Screen } from '@/data/types';
 import { plural, rad } from '@/lib/format';
 import { Hover } from '@/lib/hover';
@@ -311,6 +312,7 @@ function ClubRow({ club, index, note }: { club: Club; index: number; note?: stri
           {[note, plural(club.memberIds.length, 'member', 'members'), club.where].filter(Boolean).join(' · ')}
         </div>
       </div>
+      <JoinButton clubId={club.id} size="sm" />
       <button
         type="button"
         onClick={(e) => {

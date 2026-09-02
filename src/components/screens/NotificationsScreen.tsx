@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { Icon, type IconName } from '@/components/icons/Icon';
 import { Avatar } from '@/components/primitives/Avatar';
-import { Btn, EmptyCard } from '@/components/primitives/Controls';
+import { Btn, EmptyCard, TextButton } from '@/components/primitives/Controls';
 import type { Notice } from '@/data/types';
 import { since } from '@/lib/format';
 import { Hover } from '@/lib/hover';
@@ -15,6 +15,8 @@ const ICON: Record<Notice['kind'], IconName> = {
   vote: 'lines',
   follow: 'person',
   member: 'personPlus',
+  invite: 'personPlus',
+  request: 'personPlus',
 };
 
 /**
@@ -66,7 +68,8 @@ export function NotificationsScreen() {
         const fresh = n.createdAt > seenAt;
         const open = () => {
           if (post) actions.openPost(post.id);
-          else if (n.kind === 'member' && club) actions.openProfile(club.id, true);
+          else if ((n.kind === 'member' || n.kind === 'invite' || n.kind === 'request') && club)
+            actions.openProfile(club.id, true);
           else if (who) actions.openProfile(who.id);
         };
         const line = describe(n, who?.name || 'someone', club?.name);
@@ -123,6 +126,36 @@ export function NotificationsScreen() {
                   {excerpt}
                 </div>
               )}
+
+              {/* The two notices that are a question rather than news. Answering
+                  from here is the whole point — you should not have to go and
+                  find the club to say yes. */}
+              {n.refId && (n.kind === 'invite' || n.kind === 'request') && (
+                <div
+                  style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 10 }}
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <Btn
+                    size="sm"
+                    onClick={() =>
+                      n.kind === 'invite'
+                        ? actions.answerInvite(n.refId as string, true)
+                        : actions.answerRequest(n.refId as string, true)
+                    }
+                  >
+                    {n.kind === 'invite' ? 'join' : 'let them in'}
+                  </Btn>
+                  <TextButton
+                    onClick={() =>
+                      n.kind === 'invite'
+                        ? actions.answerInvite(n.refId as string, false)
+                        : actions.answerRequest(n.refId as string, false)
+                    }
+                  >
+                    no thanks
+                  </TextButton>
+                </div>
+              )}
             </div>
           </Hover>
         );
@@ -149,5 +182,9 @@ function describe(n: Notice, who: string, club?: string): string {
       return `${who} followed you`;
     case 'member':
       return `${who} added you to ${club || 'a club'}`;
+    case 'invite':
+      return `${who} invited you to ${club || 'a club'}`;
+    case 'request':
+      return `${who} asked to join ${club || 'a club'}`;
   }
 }

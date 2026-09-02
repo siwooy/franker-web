@@ -151,8 +151,45 @@ export interface Session {
   note: string;
 }
 
+/**
+ * A way into a club. Either addressed to an account, or waiting at an email
+ * address until somebody signs up with it — `personId` is filled in at that
+ * point and `email` is cleared, so an invitation is only ever answerable by
+ * the person it names.
+ */
+export interface Invite {
+  id: ID;
+  clubId: ID;
+  /** the account it is addressed to, once there is one */
+  personId?: ID;
+  /** the address it is waiting at, until then */
+  email?: string;
+  /** the member who sent it */
+  invitedBy?: ID;
+  state: 'pending' | 'accepted' | 'declined' | 'revoked';
+  createdAt: number;
+}
+
+/** somebody asking to join a club, for a member to answer */
+export interface JoinRequest {
+  id: ID;
+  clubId: ID;
+  personId: ID;
+  note: string;
+  state: 'pending' | 'approved' | 'declined' | 'withdrawn';
+  createdAt: number;
+}
+
 /** something someone else did that touches you — the notifications screen */
-export type NoticeKind = 'like' | 'boost' | 'reply' | 'vote' | 'follow' | 'member';
+export type NoticeKind =
+  | 'like'
+  | 'boost'
+  | 'reply'
+  | 'vote'
+  | 'follow'
+  | 'member'
+  | 'invite'
+  | 'request';
 
 export interface Notice {
   id: ID;
@@ -163,6 +200,8 @@ export interface Notice {
   postId?: ID;
   /** the club, for member (you were added) and for context on a post */
   clubId?: ID;
+  /** the invite or request this is about, so the notice can answer it */
+  refId?: ID;
   createdAt: number;
 }
 
@@ -190,6 +229,10 @@ export interface Data {
   follows: ID[];
   /** post ids you bookmarked, newest first */
   saved: ID[];
+  /** invitations you have been sent, and ones your clubs have sent out */
+  invites: Invite[];
+  /** requests you have made, and ones waiting on your clubs */
+  joinRequests: JoinRequest[];
   /** what other people did to your posts and clubs, newest first */
   notices: Notice[];
   /** notices at or before this were seen */
@@ -208,6 +251,8 @@ export const EMPTY_DATA: Data = {
   sessions: [],
   follows: [],
   saved: [],
+  invites: [],
+  joinRequests: [],
   notices: [],
   noticesSeenAt: 0,
   postTo: null,

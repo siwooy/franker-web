@@ -54,9 +54,13 @@ everyone at the school sees.
   "who are you?" sheet appears the first time you try to put your name on something, says
   which thing, and hands you straight back to it. Locally it asks for a name; on a server
   it is the account form — sign up with a username (checked live) or sign in.
-- **You create everything.** Make a club, add its members, post to it, book what's coming
-  up, keep a todo list, message people and club rooms. Every screen has an empty state that
-  says what to do next.
+- **You create everything.** Make a club, invite people to it, post to it, book what's
+  coming up, keep a todo list, message people and club rooms. Every screen has an empty
+  state that says what to do next.
+- **Clubs have a door.** Anyone can sign up and read; joining a club takes two people. A
+  member invites you by `@username`, or invites an email address that has not signed up
+  yet, or you ask to join and a member says yes. Nobody is put on a roster without having
+  asked or agreed — on a server the client cannot write to `club_members` at all.
 - **Other people show up.** On a server, someone else's post, reply or like appears without
   a refresh: the client listens to the realtime publication and re-reads on any change.
 
@@ -155,10 +159,12 @@ overrides.
 - **Local mode is one person, one browser.** No account, no sync — clearing site data (or a
   different browser) starts over, which is why export exists. Members you add are names on
   a roster, not people who can log in and reply, so notifications stay empty.
-- **Server mode is one school.** Reading is school-wide and needs an account; signed out
-  you see the shell and the sheet. Members are accounts: the roster adds by name or
-  `@username`. Only the person who made a club can delete it, only the poster can delete a
-  post — the same rules the policies in `infra/migrations` enforce.
+- **Server mode is one school.** Signup is open — that is the product, not an oversight —
+  and reading is school-wide. Members are accounts, and there are exactly three ways onto a
+  roster: an invitation to an `@username`, an invitation to an email address (which waits
+  until somebody signs up with it), or a request that a member approves. Only the person
+  who made a club can delete it, only the poster can delete a post — the same rules the
+  policies in `infra/migrations` enforce.
 - **Files pick a bucket by purpose.** `avatars` (public), `media` (post attachments,
   readable by the school), `dm-media` (readable only by the thread). `putFile(blob,
   purpose)` decides; a file id on the server is `<bucket>/<uid>/<uuid>.<ext>`.

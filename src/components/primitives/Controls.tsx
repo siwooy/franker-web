@@ -1,4 +1,4 @@
-import type { CSSProperties, InputHTMLAttributes, ReactNode } from 'react';
+import type { CSSProperties, InputHTMLAttributes, MouseEvent, ReactNode } from 'react';
 import { Hover } from '@/lib/hover';
 import { C, EASE, T } from '@/styles/theme';
 
@@ -159,7 +159,8 @@ export function TextButton({
   style,
 }: {
   children: ReactNode;
-  onClick?: () => void;
+  /** the event is passed through, for the ones sitting inside something clickable */
+  onClick?: (e: MouseEvent) => void;
   style?: CSSProperties;
 }) {
   return (
