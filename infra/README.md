@@ -164,6 +164,8 @@ ssh into works, because `prepare.sh` converges it.
 `migrations/0002_franker.sql` — clubs, posts, messages, todos, sessions
 `migrations/0003_storage.sql` — the `avatars` and `media` buckets
 `migrations/0004_tighten_access.sql` — access-control corrections from the security audit
+`migrations/0005_saves_notices_realtime.sql` — saved posts, when follows and rosters
+changed and who changed them, the rest of the tables in the realtime publication
 
 Shape: **clubs lead, people contribute.** Reading is school-wide, which is what
 the feed's "for you" tab means. Writing is scoped — you can only post to a club
@@ -196,32 +198,41 @@ malformed, or was taken in the gap between the check and the insert — so the
 availability call is a convenience, not the thing enforcing uniqueness. The
 unique index is. Later changes go through `public.set_username(text)`.
 
-## What the client pass still needs
+## The client
 
-Nothing in `src/` has been touched yet, so the app deployed at `franker.club`
-today still keeps its data in the browser. To put it on this backend:
+`src/lib/backend/supabase.ts` is the client side of this schema. What it does, so
+a change on either side knows what it is breaking:
 
-1. `npm i @supabase/supabase-js`. `VITE_SUPABASE_URL` and
-   `VITE_SUPABASE_ANON_KEY` are already written by the deploy.
-2. Sign-in / sign-up screens. The first-run `SetupScreen` becomes the signup
-   form — it already collects a name and a picture; it gains email, password and
-   the username field with the availability check above.
-3. Replace `lib/storage.ts` (localStorage) with queries, and `lib/files.ts`
-   (IndexedDB) with Supabase Storage. `useFileUrl` becomes a signed-URL hook.
-   **Three buckets, and which one you pick is a security decision:**
-   `avatars` for profile pictures (public), `media` for post attachments
-   (readable school-wide, which is the point of the feed), `dm-media` for
-   anything sent in a thread (readable only by that thread). Object names must
-   stay `<auth.uid()>/<uuid>.<ext>` in all three or the write policies reject
-   them, and `message_attachments.storage_path` must hold the `dm-media` object
-   name exactly, because the read policy matches on it.
-4. Point `state/store.tsx` at the server. The action list is already the right
-   shape, so this is mostly turning each action into a mutation plus an
-   optimistic update.
-5. Subscribe to the realtime publication (`posts`, `comments`, `post_reactions`,
-   `messages`, `todos`, `club_members`) so someone else's post appears without a
-   refresh.
-6. A one-time "upload what's on this device" import for existing local data.
+1. **Sign-up** carries `username` and `name` as user metadata; the
+   `handle_new_user` trigger makes the `profiles` row. The form checks
+   `username_available` as you type and the unique index still decides.
+2. **One read.** After sign-in it selects every table the account can see (in
+   pages of 1000, because that is PostgREST's cap) and folds the rows into the
+   app's `Data` in `map.ts`. Notifications are derived from `post_reactions`,
+   `comments`, `poll_votes`, `profile_follows` and `club_members.added_by` on
+   the way through.
+3. **One write per action**, optimistic. The screen changes first; the matching
+   insert/update/delete goes second; a refusal shows a toast and re-reads.
+   Ids are made on the client (`crypto.randomUUID()`), so the id a post is born
+   with is the id it keeps.
+4. **Storage.** `avatars` for profile pictures (public), `media` for post
+   attachments, `dm-media` for anything sent in a thread. Objects are always
+   `<auth.uid()>/<uuid>.<ext>` and `message_attachments.storage_path` holds the
+   `dm-media` object name exactly, which the read policy matches on. Private
+   buckets are read through signed urls, re-signed after 50 minutes.
+5. **Realtime.** One channel on every `postgres_changes` event in `public`; any
+   event schedules a re-read 400 ms later. Simple, and always the server's truth.
+6. **Import.** `settings → upload what's on this device` copies a browser's local
+   clubs, posts, files, todos and sessions up under the signed-in account, then
+   clears the device. Roster names and messages cannot come — they were never
+   accounts.
+
+Rooms: `threadForClub` creates the club's room with every current member as a
+participant, and adding a member adds them to the room. A room made before
+that rule (or by a member who could not see the roster) can leave someone out;
+the unique index then refuses a second room and the client says so. Removing a
+member does not remove them from the room, because only a participant may
+delete their own row — a rule worth a policy of its own if it matters.
 
 ## Verified, and not
 
