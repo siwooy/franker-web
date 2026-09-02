@@ -2,12 +2,16 @@ export type ID = string;
 
 export type Screen =
   | 'feed'
+  | 'explore'
   | 'clubs'
   | 'gallery'
   | 'logs'
   | 'files'
+  | 'notifications'
   | 'messages'
   | 'todo'
+  | 'saved'
+  | 'settings'
   | 'profile'
   | 'post';
 
@@ -15,12 +19,17 @@ export type FeedTab = 'for you' | 'your clubs';
 export type ProfileTab = 'posts' | 'replies' | 'reposts' | 'media';
 export type ItemKind = 'photo' | 'video' | 'file' | 'log' | 'link' | 'poll';
 
-/** the signed-in member is a person like any other, with a fixed id */
-export const ME: ID = 'me';
+/**
+ * The id the signed-in person has on this device when there is no server.
+ * With a server, `Data.meId` is the account's own uuid instead; nothing
+ * outside the local backend should compare against this constant.
+ */
+export const LOCAL_ME: ID = 'me';
 
 export interface Person {
   id: ID;
   name: string;
+  /** "@mira" — on a server this is the account's username */
   handle: string;
   role: string;
   room: string;
@@ -38,6 +47,8 @@ export interface Club {
   avatarId?: ID;
   memberIds: ID[];
   createdAt: number;
+  /** who made it; on a server only they can delete it */
+  createdBy?: ID;
 }
 
 export interface LogRow {
@@ -140,6 +151,21 @@ export interface Session {
   note: string;
 }
 
+/** something someone else did that touches you — the notifications screen */
+export type NoticeKind = 'like' | 'boost' | 'reply' | 'vote' | 'follow' | 'member';
+
+export interface Notice {
+  id: ID;
+  kind: NoticeKind;
+  /** who did it */
+  personId: ID;
+  /** the post it happened on, for like / boost / reply / vote */
+  postId?: ID;
+  /** the club, for member (you were added) and for context on a post */
+  clubId?: ID;
+  createdAt: number;
+}
+
 /** one entry in the lightbox reel */
 export interface MediaRef {
   itemId: ID;
@@ -152,6 +178,8 @@ export interface MediaRef {
 
 /** everything that survives a reload */
 export interface Data {
+  /** who is signed in — a person id in `people`, or null while looking around */
+  meId: ID | null;
   people: Person[];
   clubs: Club[];
   posts: Post[];
@@ -160,11 +188,18 @@ export interface Data {
   sessions: Session[];
   /** club and person ids you follow */
   follows: ID[];
+  /** post ids you bookmarked, newest first */
+  saved: ID[];
+  /** what other people did to your posts and clubs, newest first */
+  notices: Notice[];
+  /** notices at or before this were seen */
+  noticesSeenAt: number;
   /** the club the composer is pointed at */
   postTo: ID | null;
 }
 
 export const EMPTY_DATA: Data = {
+  meId: null,
   people: [],
   clubs: [],
   posts: [],
@@ -172,5 +207,8 @@ export const EMPTY_DATA: Data = {
   todos: [],
   sessions: [],
   follows: [],
+  saved: [],
+  notices: [],
+  noticesSeenAt: 0,
   postTo: null,
 };

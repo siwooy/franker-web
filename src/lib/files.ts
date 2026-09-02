@@ -1,101 +1,38 @@
 import { useEffect, useState } from 'react';
 import type { ID } from '@/data/types';
-import { uid } from './format';
+import { backend } from './backend';
+import type { FilePurpose } from './backend/types';
 
-/* Photos, clips, sketches and attachments are real files. Their bytes live in
-   IndexedDB (localStorage is far too small for them); the app state only ever
-   carries the id. */
+/* Every file the app touches goes through here. Which store answers — the
+   device's IndexedDB or the server's buckets — is the backend's business. */
 
-const DB_NAME = 'franker-files';
-const STORE = 'blobs';
+export type { FilePurpose };
 
-let dbPromise: Promise<IDBDatabase> | null = null;
-
-function open(): Promise<IDBDatabase> {
-  if (!dbPromise) {
-    dbPromise = new Promise((resolve, reject) => {
-      const req = indexedDB.open(DB_NAME, 1);
-      req.onupgradeneeded = () => {
-        if (!req.result.objectStoreNames.contains(STORE)) req.result.createObjectStore(STORE);
-      };
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => reject(req.error);
-    });
-  }
-  return dbPromise;
+/** store a file, hand back the id that goes into app state */
+export function putFile(blob: Blob, purpose: FilePurpose): Promise<ID> {
+  return backend.files.put(blob, purpose);
 }
 
-function tx<T>(mode: IDBTransactionMode, run: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
-  return open().then(
-    (db) =>
-      new Promise<T>((resolve, reject) => {
-        const t = db.transaction(STORE, mode);
-        const req = run(t.objectStore(STORE));
-        req.onsuccess = () => resolve(req.result);
-        req.onerror = () => reject(req.error);
-      }),
-  );
+export function deleteFile(id: ID): Promise<void> {
+  return backend.files.remove(id);
 }
 
-/** store a blob, hand back the id that goes into app state */
-export async function putFile(blob: Blob): Promise<ID> {
-  const id = uid();
-  await tx('readwrite', (s) => s.put(blob, id));
-  return id;
-}
-
-export async function getFile(id: ID): Promise<Blob | undefined> {
-  return tx<Blob | undefined>('readonly', (s) => s.get(id));
-}
-
-export async function deleteFile(id: ID): Promise<void> {
-  await tx('readwrite', (s) => s.delete(id));
-}
-
-export async function clearFiles(): Promise<void> {
-  await tx('readwrite', (s) => s.clear());
-}
-
-/* Object URLs are minted once per file id and shared, so the same photo in the
-   feed, the gallery and the lightbox is one decode, not three. */
-const urls = new Map<ID, string>();
-const pending = new Map<ID, Promise<string | null>>();
-
-function resolve(id: ID): Promise<string | null> {
-  const ready = urls.get(id);
-  if (ready) return Promise.resolve(ready);
-  let inflight = pending.get(id);
-  if (!inflight) {
-    inflight = getFile(id)
-      .then((blob) => {
-        if (!blob) return null;
-        const objectUrl = URL.createObjectURL(blob);
-        urls.set(id, objectUrl);
-        return objectUrl;
-      })
-      .catch(() => null)
-      .finally(() => pending.delete(id));
-    pending.set(id, inflight);
-  }
-  return inflight;
-}
-
-/** the object URL for a stored file — null while it is still being read */
+/** the url for a stored file — null while it is still being fetched */
 export function useFileUrl(id: ID | undefined): string | null {
-  const [src, setSrc] = useState<string | null>(() => (id ? urls.get(id) || null : null));
+  const [src, setSrc] = useState<string | null>(() => (id ? backend.files.urlSync(id) : null));
 
   useEffect(() => {
     if (!id) {
       setSrc(null);
       return;
     }
-    const ready = urls.get(id);
+    const ready = backend.files.urlSync(id);
     if (ready) {
       setSrc(ready);
       return;
     }
     let live = true;
-    resolve(id).then((got) => live && setSrc(got));
+    backend.files.url(id).then((got) => live && setSrc(got));
     return () => {
       live = false;
     };
@@ -105,18 +42,8 @@ export function useFileUrl(id: ID | undefined): string | null {
 }
 
 /** drop a file to the user's disk under its own name */
-export async function downloadFile(id: ID, name: string): Promise<boolean> {
-  const blob = await getFile(id);
-  if (!blob) return false;
-  const href = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = href;
-  a.download = name;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(href), 4000);
-  return true;
+export function downloadFile(id: ID, name: string): Promise<boolean> {
+  return backend.files.download(id, name);
 }
 
 /** ask for files of a given type; resolves empty if the picker is dismissed */

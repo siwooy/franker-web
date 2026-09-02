@@ -1,4 +1,5 @@
 import { Composer } from '@/components/feed/Composer';
+import { ScribbleFill } from '@/components/feed/Media';
 import { PostCard } from '@/components/feed/PostCard';
 import { Btn, EmptyCard } from '@/components/primitives/Controls';
 import type { Data, Post } from '@/data/types';
@@ -14,8 +15,33 @@ export function matchesQuery(data: Data, p: Post, query: string): boolean {
   return `${club} ${p.text} ${who}`.toLowerCase().includes(q);
 }
 
+/** the design's loading state: a marker scribble drawing itself in, and a line that says so */
+export function LoadingPlate({ note = 'scribbling the feed in…' }: { note?: string }) {
+  return (
+    <div style={{ padding: 22, display: 'flex', flexDirection: 'column', gap: 12 }}>
+      {[0, 1].map((i) => (
+        <div
+          key={i}
+          style={{
+            position: 'relative',
+            height: i ? 120 : 180,
+            border: `1.5px solid ${C.quiet}`,
+            borderRadius: i ? '13px 16px 12px 15px' : '16px 12px 15px 13px',
+            overflow: 'hidden',
+          }}
+        >
+          <ScribbleFill loading opacity={0.4} />
+        </div>
+      ))}
+      <div style={{ fontSize: 13, fontWeight: 700, color: C.quietText, textAlign: 'center', padding: 8 }}>{note}</div>
+    </div>
+  );
+}
+
 export function FeedScreen() {
   const { data, ui, actions } = useFranker();
+
+  if (ui.booting) return <LoadingPlate />;
 
   const posts = data.posts
     .filter((p) => ui.tab !== 'your clubs' || data.follows.includes(p.clubId))

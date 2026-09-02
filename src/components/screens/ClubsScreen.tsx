@@ -68,7 +68,7 @@ function NewClubForm({ onDone }: { onDone: () => void }) {
 
   const pickAvatar = async () => {
     const [file] = await pickFiles('image/*');
-    if (file) setAvatarId(await putFile(file));
+    if (file) setAvatarId(await putFile(file, 'avatar'));
   };
 
   const create = () => {

@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Avatar } from '@/components/primitives/Avatar';
 import { Btn, Field, Label, TextButton } from '@/components/primitives/Controls';
-import { pickFiles, putFile } from '@/lib/files';
-import { handleFor } from '@/lib/format';
+import { backend } from '@/lib/backend';
+import { pickFiles } from '@/lib/files';
+import { USERNAME_RULE, usernameOf } from '@/lib/format';
 import { Hover } from '@/lib/hover';
 import { useFranker } from '@/state/store';
 import { C, EASE, FONT } from '@/styles/theme';
@@ -11,28 +12,112 @@ import { C, EASE, FONT } from '@/styles/theme';
  * "who are you?" — a sheet, not a gate. Reading the feed, opening a club and
  * searching all work without it. It appears the first time you try to put your
  * name on something, says which thing, and hands you straight back to it.
+ *
+ * On this device it asks for a name. With a server it is the account form:
+ * sign up with a username, or sign in if you already have one.
  */
 export function SetupScreen() {
-  const { ui, actions } = useFranker();
+  const { ui, actions, mode } = useFranker();
+  const server = mode === 'server';
+  const [page, setPage] = useState<'up' | 'in'>('up');
+
   const [name, setName] = useState('');
   const [role, setRole] = useState('');
-  const [avatarId, setAvatarId] = useState<string | undefined>();
+  const [username, setUsername] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [avatar, setAvatar] = useState<File | undefined>();
+  const [preview, setPreview] = useState<string | undefined>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [free, setFree] = useState<'unknown' | 'checking' | 'free' | 'taken' | 'bad'>('unknown');
+
+  useEffect(() => {
+    if (!avatar) {
+      setPreview(undefined);
+      return;
+    }
+    const href = URL.createObjectURL(avatar);
+    setPreview(href);
+    return () => URL.revokeObjectURL(href);
+  }, [avatar]);
+
+  /* the live check while they type — a convenience; the unique index decides */
+  const wanted = usernameOf(username);
+  useEffect(() => {
+    if (!server || page !== 'up') return;
+    if (!wanted) {
+      setFree('unknown');
+      return;
+    }
+    if (!USERNAME_RULE.test(wanted)) {
+      setFree('bad');
+      return;
+    }
+    setFree('checking');
+    let live = true;
+    const t = window.setTimeout(() => {
+      backend
+        .usernameAvailable(wanted)
+        .then((ok) => live && setFree(ok ? 'free' : 'taken'))
+        .catch(() => live && setFree('unknown'));
+    }, 320);
+    return () => {
+      live = false;
+      window.clearTimeout(t);
+    };
+  }, [wanted, server, page]);
 
   const pickAvatar = async () => {
     const [file] = await pickFiles('image/*');
-    if (file) setAvatarId(await putFile(file));
+    if (file) setAvatar(file);
   };
 
-  const start = () => {
-    const trimmed = name.trim().toLowerCase();
-    if (!trimmed) return;
-    actions.saveProfile({
-      name: trimmed,
-      handle: handleFor(trimmed),
-      role: role.trim(),
-      avatarId,
-    });
+  const canUp = server
+    ? !!name.trim() && free === 'free' && /\S+@\S+\.\S+/.test(email) && password.length >= 8
+    : !!name.trim();
+  const canIn = /\S+@\S+\.\S+/.test(email) && password.length > 0;
+
+  const submit = async () => {
+    if (busy) return;
+    setError('');
+    setBusy(true);
+    try {
+      if (server && page === 'in') {
+        if (!canIn) return;
+        await actions.signIn(email.trim(), password);
+      } else {
+        if (!canUp) return;
+        await actions.signUp({
+          email: email.trim(),
+          password,
+          username: wanted,
+          name: name.trim().toLowerCase(),
+          role: role.trim(),
+          avatar,
+        });
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message.toLowerCase() : "that didn't work");
+    } finally {
+      setBusy(false);
+    }
   };
+
+  const onEnter = (e: React.KeyboardEvent) => {
+    if (e.key === 'Enter') void submit();
+  };
+
+  const usernameNote =
+    free === 'free'
+      ? `@${wanted} is free`
+      : free === 'taken'
+        ? `@${wanted} is taken`
+        : free === 'bad'
+          ? '3 to 20 of a-z, 0-9 or _'
+          : free === 'checking'
+            ? 'checking…'
+            : 'how people will find you';
 
   return (
     <div
@@ -89,13 +174,47 @@ export function SetupScreen() {
         </div>
 
         <div>
-          <div style={{ fontSize: 26, fontWeight: 800 }}>who are you?</div>
+          <div style={{ fontSize: 26, fontWeight: 800 }}>
+            {server && page === 'in' ? 'welcome back' : 'who are you?'}
+          </div>
           <div style={{ fontSize: 14, color: C.quietText, marginTop: 4, lineHeight: 1.5 }}>
             {ui.setupReason
               ? `franker puts a name on everything, so it needs yours before you ${ui.setupReason}. you'll go straight back to it.`
-              : 'franker is for school clubs. everything here stays on this device until you export it.'}
+              : server
+                ? 'franker is for school clubs. one account, every club you are in.'
+                : 'franker is for school clubs. everything here stays on this device until you export it.'}
           </div>
         </div>
+
+        {server && (
+          <div style={{ display: 'flex', gap: 6 }}>
+            {(['up', 'in'] as const).map((k) => (
+              <button
+                key={k}
+                type="button"
+                onClick={() => {
+                  setPage(k);
+                  setError('');
+                }}
+                style={{
+                  flex: 1,
+                  border: `1.5px solid ${page === k ? C.ink : C.quiet}`,
+                  background: page === k ? C.ink : 'none',
+                  color: page === k ? C.page : C.quietText,
+                  fontFamily: 'inherit',
+                  fontSize: 14,
+                  fontWeight: 800,
+                  padding: '11px 12px',
+                  borderRadius: k === 'up' ? '13px 10px 12px 11px' : '10px 13px 11px 12px',
+                  cursor: 'pointer',
+                  transition: `all .35s ${EASE.scribble}`,
+                }}
+              >
+                {k === 'up' ? 'sign up' : 'sign in'}
+              </button>
+            ))}
+          </div>
+        )}
 
         <div
           style={{
@@ -108,31 +227,93 @@ export function SetupScreen() {
             background: 'rgba(255,255,255,.6)',
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <Avatar name={name || '?'} fileId={avatarId} size={52} radius="17px 13px 16px 14px" bg={C.ink} />
-            <TextButton onClick={pickAvatar}>{avatarId ? 'change picture' : 'add a picture'}</TextButton>
-          </div>
+          {!(server && page === 'in') && (
+            <>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                <Avatar
+                  name={name || '?'}
+                  size={52}
+                  radius="17px 13px 16px 14px"
+                  bg={C.ink}
+                  style={preview ? { backgroundImage: `url(${preview})` } : undefined}
+                />
+                <TextButton onClick={pickAvatar}>{avatar ? 'change picture' : 'add a picture'}</TextButton>
+              </div>
 
-          <Label>your name</Label>
-          <Field
-            autoFocus
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && start()}
-            placeholder="mira okonjo"
-          />
+              <Label>your name</Label>
+              <Field
+                autoFocus
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                onKeyDown={onEnter}
+                placeholder="mira okonjo"
+                autoComplete="name"
+              />
 
-          <Label>what you do (optional)</Label>
-          <Field
-            value={role}
-            onChange={(e) => setRole(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && start()}
-            placeholder="year 11 · optics team"
-          />
+              {server && (
+                <>
+                  <Label>username</Label>
+                  <Field
+                    value={username}
+                    onChange={(e) => setUsername(e.target.value)}
+                    onKeyDown={onEnter}
+                    placeholder="mira_o"
+                    autoComplete="username"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                  />
+                  <div style={{ fontSize: 12, fontWeight: 700, color: free === 'taken' || free === 'bad' ? C.ink : C.quietText, paddingLeft: 2, marginTop: -4 }}>
+                    {usernameNote}
+                  </div>
+                </>
+              )}
+            </>
+          )}
+
+          {server && (
+            <>
+              <Label>email</Label>
+              <Field
+                autoFocus={page === 'in'}
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                onKeyDown={onEnter}
+                placeholder="mira@school.example"
+                autoComplete="email"
+                inputMode="email"
+              />
+              <Label>{page === 'in' ? 'password' : 'password · 8 or more'}</Label>
+              <Field
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                onKeyDown={onEnter}
+                placeholder={page === 'in' ? 'your password' : 'something only you know'}
+                autoComplete={page === 'in' ? 'current-password' : 'new-password'}
+              />
+            </>
+          )}
+
+          {!(server && page === 'in') && (
+            <>
+              <Label>what you do (optional)</Label>
+              <Field
+                value={role}
+                onChange={(e) => setRole(e.target.value)}
+                onKeyDown={onEnter}
+                placeholder="year 11 · optics team"
+              />
+            </>
+          )}
+
+          {!!error && (
+            <div style={{ fontSize: 13, fontWeight: 700, color: C.ink, lineHeight: 1.45 }}>{error}</div>
+          )}
 
           <div style={{ marginTop: 4, display: 'flex', alignItems: 'center', gap: 14 }}>
-            <Btn onClick={start} disabled={!name.trim()}>
-              start
+            <Btn onClick={() => void submit()} disabled={busy || (server && page === 'in' ? !canIn : !canUp)}>
+              {busy ? 'one moment…' : server ? (page === 'in' ? 'sign in' : 'sign up') : 'start'}
             </Btn>
             <TextButton onClick={actions.closeSetup}>keep looking around</TextButton>
           </div>

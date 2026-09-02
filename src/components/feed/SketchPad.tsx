@@ -79,7 +79,7 @@ export function SketchPad({
         setSaving(false);
         return;
       }
-      putFile(blob).then(onSave);
+      putFile(blob, 'post').then(onSave);
     }, 'image/png');
   };
 

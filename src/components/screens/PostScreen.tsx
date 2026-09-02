@@ -2,7 +2,6 @@ import { Icon } from '@/components/icons/Icon';
 import { PostCard } from '@/components/feed/PostCard';
 import { Avatar } from '@/components/primitives/Avatar';
 import { EmptyCard } from '@/components/primitives/Controls';
-import { ME } from '@/data/types';
 import { plural, since } from '@/lib/format';
 import { Hover } from '@/lib/hover';
 import { personById, useFranker } from '@/state/store';
@@ -22,7 +21,7 @@ export function PostScreen() {
       <PostCard post={post} />
       {post.comments.map((k) => {
         const who = personById(data, k.personId);
-        const liked = k.likes.includes(ME);
+        const liked = !!data.meId && k.likes.includes(data.meId);
         return (
           <Hover
             key={k.id}

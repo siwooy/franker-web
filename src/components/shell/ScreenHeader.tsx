@@ -1,8 +1,7 @@
 import { Icon } from '@/components/icons/Icon';
-import { ME } from '@/data/types';
 import { headerCopy } from '@/lib/derive';
 import { Hover } from '@/lib/hover';
-import { useFranker } from '@/state/store';
+import { isMe, useFranker } from '@/state/store';
 import { C, EASE, T } from '@/styles/theme';
 
 /** sticky inside the middle column — the only place blur is allowed */
@@ -12,7 +11,7 @@ export function ScreenHeader() {
   const isFeed = ui.screen === 'feed';
   const showBack =
     ui.screen === 'post' ||
-    (ui.screen === 'profile' && !(ui.profileOf === ME && ui.profileKind === 'person'));
+    (ui.screen === 'profile' && !(isMe(data, ui.profileOf) && ui.profileKind === 'person'));
 
   return (
     <header

@@ -227,6 +227,26 @@ export function RightRail() {
         franker for schools
         <br />
         lab safety · club rules · ask a teacher
+        <br />
+        <Hover
+          as="button"
+          type="button"
+          onClick={() => actions.go('settings')}
+          style={{
+            border: 'none',
+            background: 'none',
+            padding: 0,
+            fontFamily: 'inherit',
+            fontSize: 12,
+            fontWeight: 700,
+            color: C.quietText,
+            cursor: 'pointer',
+            transition: `color .35s ${EASE.scribble}`,
+          }}
+          hoverStyle={{ color: C.ink }}
+        >
+          settings
+        </Hover>
       </div>
     </aside>
   );

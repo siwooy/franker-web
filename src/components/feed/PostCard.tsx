@@ -1,11 +1,11 @@
 import type { MouseEvent } from 'react';
 import { Icon } from '@/components/icons/Icon';
 import { Avatar } from '@/components/primitives/Avatar';
-import { ME, type MediaRef, type Post, type PostItem } from '@/data/types';
+import type { MediaRef, Post, PostItem } from '@/data/types';
 import { downloadFile } from '@/lib/files';
 import { bytes, fileKind, n, names, safeHref, since, stamp } from '@/lib/format';
 import { Hover } from '@/lib/hover';
-import { clubById, personById, useFranker } from '@/state/store';
+import { clubById, me, personById, useFranker } from '@/state/store';
 import { C, EASE, T } from '@/styles/theme';
 import { KindBadge, PhotoFill, VideoStage } from './Media';
 
@@ -34,8 +34,13 @@ export function PostCard({ post: p }: { post: Post }) {
   const people = p.personIds.map((id) => personById(data, id)).filter(Boolean);
   const mediaCount = p.items.filter((x) => x.kind === 'photo' || x.kind === 'video').length;
   const mediaHeight = mediaCount > 1 ? 190 : 240;
-  const liked = p.likes.includes(ME);
-  const boosted = p.boosts.includes(ME);
+  const my = data.meId || '';
+  const liked = p.likes.includes(my);
+  const boosted = p.boosts.includes(my);
+  const saved = data.saved.includes(p.id);
+  /* the poster deletes; on a server that is also the only person allowed to */
+  const ownPost = !!my && p.personIds[0] === my;
+  const you = me(data);
 
   const openClub = (e: MouseEvent) => {
     e.stopPropagation();
@@ -76,7 +81,8 @@ export function PostCard({ post: p }: { post: Post }) {
       run: () => { actions.toggleFollow(p.clubId); actions.setUi({ postMenu: null }); },
     },
     { label: 'copy link', run: copyLink },
-    { label: 'delete post', run: () => actions.deletePost(p.id) },
+    { label: saved ? 'remove from saved' : 'save post', run: () => { actions.setUi({ postMenu: null }); actions.toggleSave(p.id); } },
+    ...(ownPost ? [{ label: 'delete post', run: () => actions.deletePost(p.id) }] : []),
   ];
 
   return (
@@ -262,7 +268,7 @@ export function PostCard({ post: p }: { post: Post }) {
                 </div>
                 {people.map((who) => {
                   const f = data.follows.includes(who!.id);
-                  const isMe = who!.id === ME;
+                  const isMe = who!.id === my;
                   return (
                     <div
                       key={who!.id}
@@ -508,6 +514,28 @@ export function PostCard({ post: p }: { post: Post }) {
             <Icon name="share" size={17} />
             share
           </Hover>
+
+          <Hover
+            as="button"
+            type="button"
+            aria-label={saved ? 'remove from saved' : 'save'}
+            title={saved ? 'remove from saved' : 'save'}
+            onClick={(e: MouseEvent) => {
+              e.stopPropagation();
+              actions.toggleSave(p.id);
+            }}
+            style={{
+              ...actionBtn,
+              marginLeft: detail ? 0 : 'auto',
+              background: saved ? C.wash : 'none',
+              color: saved ? C.ink : C.quietText,
+              borderRadius: '10px 8px 11px 9px',
+            }}
+            hoverStyle={{ color: C.ink }}
+          >
+            <Icon name="bookmark" size={17} fill={saved ? C.ink : 'none'} />
+            {detail ? (saved ? 'saved' : 'save') : ''}
+          </Hover>
         </div>
 
         {detail && (
@@ -521,8 +549,8 @@ export function PostCard({ post: p }: { post: Post }) {
             }}
           >
             <Avatar
-              name={personById(data, ME)?.name || 'you'}
-              fileId={personById(data, ME)?.avatarId}
+              name={you?.name || 'you'}
+              fileId={you?.avatarId}
               size={36}
               radius="13px 10px 12px 11px"
               bg={C.ink}
@@ -664,7 +692,7 @@ function ItemView({ post: p, it, mediaHeight }: { post: Post; it: PostItem; medi
         }}
       >
         {options.map((o) => {
-          const mine = o.votes.includes(ME);
+          const mine = !!data.meId && o.votes.includes(data.meId);
           const pct = total ? Math.round((o.votes.length / total) * 100) : 0;
           return (
             <button

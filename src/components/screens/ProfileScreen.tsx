@@ -5,11 +5,11 @@ import { PostCard } from '@/components/feed/PostCard';
 import { Avatar } from '@/components/primitives/Avatar';
 import { Btn, EmptyCard, Field, FormCard, Label, TextButton } from '@/components/primitives/Controls';
 import { BANNER_SCRIBBLE } from '@/components/primitives/Scribble';
-import { ME, type PostItem, type ProfileTab } from '@/data/types';
+import type { PostItem, ProfileTab } from '@/data/types';
 import { pickFiles, putFile } from '@/lib/files';
 import { bytes, fileKind, handleFor, names, plural, since } from '@/lib/format';
 import { Hover } from '@/lib/hover';
-import { clubById, flat, personById, postsOf, useFranker } from '@/state/store';
+import { clubById, flat, isMe as isMeOf, me as meOf, personById, postsOf, useFranker } from '@/state/store';
 import { C, EASE, T } from '@/styles/theme';
 
 const TABS: { key: ProfileTab; label: string }[] = [
@@ -28,7 +28,9 @@ export function ProfileScreen() {
   const isClub = ui.profileKind === 'club';
   const club = isClub ? clubById(data, ui.profileOf) : undefined;
   const person = isClub ? undefined : personById(data, ui.profileOf);
-  const isMe = !isClub && ui.profileOf === ME;
+  const isMe = !isClub && isMeOf(data, ui.profileOf);
+  /* on a server only the person who made a club can delete it */
+  const canDelete = !!club && (!club.createdBy || club.createdBy === data.meId);
   const name = club?.name || person?.name || '';
   const tab = ui.profileTab;
 
@@ -84,7 +86,7 @@ export function ProfileScreen() {
   const pickAvatar = async () => {
     const [file] = await pickFiles('image/*');
     if (!file) return;
-    const avatarId = await putFile(file);
+    const avatarId = await putFile(file, 'avatar');
     if (isClub && club) actions.updateClub(club.id, { avatarId });
     else if (isMe) actions.saveProfile({ avatarId });
   };
@@ -131,7 +133,7 @@ export function ProfileScreen() {
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, paddingTop: 14 }}>
             <div style={{ position: 'relative' }}>
-              <QuietSquare radius="13px 10px 12px 11px" onClick={() => setMenuOpen((v) => !v)}>
+              <QuietSquare radius="13px 10px 12px 11px" label="more" onClick={() => setMenuOpen((v) => !v)}>
                 <Icon name="dots" size={17} />
               </QuietSquare>
               {menuOpen && (
@@ -161,7 +163,7 @@ export function ProfileScreen() {
                       {isClub ? 'edit club' : 'edit profile'}
                     </MenuRow>
                   )}
-                  {isClub && club && (
+                  {isClub && club && canDelete && (
                     <MenuRow
                       onClick={() => {
                         setMenuOpen(false);
@@ -176,18 +178,18 @@ export function ProfileScreen() {
                       <MenuRow
                         onClick={() => {
                           setMenuOpen(false);
-                          actions.exportEverything();
+                          actions.go('saved');
                         }}
                       >
-                        export my data
+                        saved posts
                       </MenuRow>
                       <MenuRow
                         onClick={() => {
                           setMenuOpen(false);
-                          actions.resetEverything();
+                          actions.go('settings');
                         }}
                       >
-                        reset everything
+                        settings
                       </MenuRow>
                     </>
                   )}
@@ -207,6 +209,7 @@ export function ProfileScreen() {
 
             <QuietSquare
               radius="10px 13px 11px 12px"
+              label={isClub ? 'open the club room' : isMe ? 'your messages' : 'message'}
               onClick={() =>
                 isClub && club ? actions.threadForClub(club.id) : person && actions.threadWith(person.id)
               }
@@ -497,8 +500,8 @@ export function ProfileScreen() {
 /* ---------- editing ---------- */
 
 function ProfileForm({ onDone }: { onDone: () => void }) {
-  const { data, actions } = useFranker();
-  const me = personById(data, ME);
+  const { data, actions, mode } = useFranker();
+  const me = meOf(data);
   const [name, setName] = useState(me?.name || '');
   const [handle, setHandle] = useState(me?.handle || '');
   const [role, setRole] = useState(me?.role || '');
@@ -522,8 +525,16 @@ function ProfileForm({ onDone }: { onDone: () => void }) {
       <div style={{ fontSize: 15, fontWeight: 800 }}>edit profile</div>
       <Label>name</Label>
       <Field value={name} onChange={(e) => setName(e.target.value)} placeholder="mira okonjo" />
-      <Label>handle</Label>
-      <Field value={handle} onChange={(e) => setHandle(e.target.value)} placeholder="@mira" />
+      {mode === 'local' ? (
+        <>
+          <Label>handle</Label>
+          <Field value={handle} onChange={(e) => setHandle(e.target.value)} placeholder="@mira" />
+        </>
+      ) : (
+        <div style={{ fontSize: 13, color: C.quietText }}>
+          you're {me?.handle} · change your username in settings
+        </div>
+      )}
       <Label>what you do</Label>
       <Field value={role} onChange={(e) => setRole(e.target.value)} placeholder="year 11 · optics team" />
       <Label>where to find you</Label>
@@ -568,19 +579,46 @@ function ClubForm({ club, onDone }: { club: { id: string; name: string; where: s
   );
 }
 
-/** the club's roster — the people you can credit on a post */
+/**
+ * The club's roster — the people you can credit on a post. On this device a
+ * member is a name you type; on a server a member is an account, so the field
+ * finds one instead.
+ */
 function Members({ clubId }: { clubId: string }) {
-  const { data, actions } = useFranker();
+  const { data, actions, mode } = useFranker();
   const club = clubById(data, clubId);
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState('');
   if (!club) return null;
 
+  const q = name.trim().toLowerCase();
+  const candidates =
+    mode === 'server' && q
+      ? data.people
+          .filter((p) => !club.memberIds.includes(p.id))
+          .filter((p) => `${p.name} ${p.handle}`.toLowerCase().includes(q))
+          .slice(0, 6)
+      : [];
+
   const add = () => {
     const trimmed = name.trim();
     if (!trimmed) return;
+    if (mode === 'server') {
+      const exact = candidates.find((p) => p.handle === `@${q.replace(/^@/, '')}`) || candidates[0];
+      if (!exact) return;
+      pick(exact.id);
+      return;
+    }
     actions.requireMe('add a member', () => {
-      actions.addMember(clubId, trimmed.toLowerCase());
+      actions.addMember(clubId, { name: trimmed.toLowerCase() });
+      setName('');
+      setAdding(false);
+    });
+  };
+
+  const pick = (personId: string) => {
+    actions.requireMe('add a member', () => {
+      actions.addMember(clubId, { personId });
       setName('');
       setAdding(false);
     });
@@ -605,18 +643,55 @@ function Members({ clubId }: { clubId: string }) {
       </div>
 
       {adding && (
-        <div style={{ display: 'flex', gap: 8, paddingBottom: 4 }}>
-          <Field
-            autoFocus
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && add()}
-            placeholder="their name"
-            style={{ padding: '9px 12px' }}
-          />
-          <Btn size="sm" onClick={add} disabled={!name.trim()}>
-            add
-          </Btn>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 6, paddingBottom: 4 }}>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <Field
+              autoFocus
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && add()}
+              placeholder={mode === 'server' ? 'their name or @username' : 'their name'}
+              style={{ padding: '9px 12px' }}
+            />
+            <Btn size="sm" onClick={add} disabled={mode === 'server' ? !candidates.length : !name.trim()}>
+              add
+            </Btn>
+          </div>
+          {mode === 'server' && q && !candidates.length && (
+            <div style={{ fontSize: 12, color: C.quietText, paddingLeft: 2 }}>
+              nobody by that name has an account yet
+            </div>
+          )}
+          {candidates.map((p) => (
+            <Hover
+              key={p.id}
+              as="button"
+              type="button"
+              onClick={() => pick(p.id)}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 10,
+                textAlign: 'left',
+                border: 'none',
+                background: 'none',
+                padding: '6px 4px',
+                borderRadius: '11px 8px 10px 9px',
+                fontFamily: 'inherit',
+                fontSize: 14,
+                fontWeight: 700,
+                color: C.ink,
+                cursor: 'pointer',
+                minHeight: 44,
+                transition: `background .3s ${EASE.scribble}`,
+              }}
+              hoverStyle={{ background: C.tint3 }}
+            >
+              <Avatar name={p.name} fileId={p.avatarId} size={26} radius="10px 8px 11px 9px" />
+              {p.name}
+              <span style={{ color: C.quietText, fontWeight: 400 }}>{p.handle}</span>
+            </Hover>
+          ))}
         </div>
       )}
 
@@ -654,9 +729,9 @@ function Members({ clubId }: { clubId: string }) {
               hoverStyle={{ color: C.soft }}
             >
               {m.name}
-              {id === ME && <span style={{ color: C.quietText, fontWeight: 400 }}> · you</span>}
+              {id === data.meId && <span style={{ color: C.quietText, fontWeight: 400 }}> · you</span>}
             </Hover>
-            {id !== ME && (
+            {id !== data.meId && (
               <TextButton onClick={() => actions.removeMember(clubId, id)}>remove</TextButton>
             )}
           </div>
@@ -708,22 +783,27 @@ function MenuRow({ children, onClick }: { children: React.ReactNode; onClick: ()
 function QuietSquare({
   children,
   radius,
+  label,
   onClick,
 }: {
   children: React.ReactNode;
   radius: string;
+  label: string;
   onClick?: () => void;
 }) {
   return (
     <Hover
       as="button"
       type="button"
+      aria-label={label}
+      title={label}
       onClick={onClick}
       style={{
         display: 'grid',
         placeItems: 'center',
-        width: 36,
-        height: 36,
+        /* the system's floor is 44px; these two sat at 36 */
+        width: 44,
+        height: 44,
         border: `1.5px solid ${C.quiet}`,
         background: 'none',
         color: C.quietText,

@@ -1,7 +1,7 @@
 import { Icon, type IconName } from '@/components/icons/Icon';
 import { Avatar } from '@/components/primitives/Avatar';
 import { Btn, EmptyCard, TextButton } from '@/components/primitives/Controls';
-import { ME, type Data, type Message, type Thread } from '@/data/types';
+import type { Data, Message, Thread } from '@/data/types';
 import { pickFiles, putFile, useFileUrl } from '@/lib/files';
 import { plural, since, url } from '@/lib/format';
 import { Hover } from '@/lib/hover';
@@ -126,7 +126,7 @@ function lastAt(t: Thread): number {
 function lastLine(data: Data, t: Thread): string {
   const last = t.msgs[t.msgs.length - 1];
   if (!last) return 'no messages yet';
-  const mine = last.personId === ME;
+  const mine = last.personId === data.meId;
   const prefix =
     t.kind === 'room'
       ? mine
@@ -154,7 +154,7 @@ function kindWord(mime: string): string {
 
 function NewChat() {
   const { data, actions } = useFranker();
-  const people = data.people.filter((p) => p.id !== ME);
+  const people = data.people.filter((p) => p.id !== data.meId);
   const clubs = data.clubs;
 
   if (!people.length && !clubs.length) {
@@ -246,7 +246,7 @@ function ThreadRow({ thread: t, phone }: { thread: Thread; phone: boolean }) {
   const club = room ? clubById(data, subject) : undefined;
   const person = room ? undefined : personById(data, subject);
   const name = club?.name || person?.name || 'someone';
-  const unread = isUnread(t);
+  const unread = isUnread(data, t);
   const last = t.msgs[t.msgs.length - 1];
 
   return (
@@ -420,7 +420,7 @@ function ThreadHeader({ thread: t, phone }: { thread: Thread; phone: boolean }) 
 
 function Bubble({ m, prev, room }: { m: Message; prev?: Message; room: boolean }) {
   const { data, actions } = useFranker();
-  const mine = m.personId === ME;
+  const mine = m.personId === data.meId;
   const who = personById(data, m.personId);
   const shared = m.sharePostId ? data.posts.find((p) => p.id === m.sharePostId) : null;
   const sharedClub = shared ? clubById(data, shared.clubId) : null;
@@ -645,7 +645,7 @@ function ThreadComposer({ thread }: { thread: Thread }) {
   const attach = async (accept: string) => {
     const [file] = await pickFiles(accept);
     if (!file) return;
-    const fileId = await putFile(file);
+    const fileId = await putFile(file, 'dm');
     actions.stageMsg({ fileId, name: file.name, mime: file.type });
   };
 
