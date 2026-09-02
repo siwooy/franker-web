@@ -3,6 +3,10 @@ dist
 *.local
 .DS_Store
 
+# tsc -b rewrites this on every build, including the build the deploy runs on
+# the box — tracked, it makes the next `git pull --ff-only` there refuse.
+tsconfig.tsbuildinfo
+
 # terraform: state names your tenancy and can hold secrets
 infra/terraform/.terraform/
 infra/terraform/.terraform.lock.hcl
