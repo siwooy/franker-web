@@ -5,6 +5,15 @@ Claude Design handoff (`Franker Feed.dc.html`, Drizzly release). React 19 + Vite
 TypeScript. No sample data: you set yourself up, make clubs, add members, and everything
 you create is real and stays put.
 
+It runs in one of two modes, decided at build time:
+
+| mode | when | where things live |
+| --- | --- | --- |
+| **local** | `npm run dev`, or any build without server settings | this browser: `localStorage` for state, IndexedDB for files |
+| **server** | the deploy writes `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` into `.env.production` | the Supabase stack in `infra/`: accounts, one school, everyone's posts |
+
+Nothing in `src/components` knows which one it is talking to; `lib/backend/` does.
+
 ```bash
 npm install
 npm run dev        # http://localhost:5173
@@ -27,37 +36,53 @@ Everything that describes the deployment — domains, versions, what is turned o
 are generated on the box and never enter git. [`infra/README.md`](infra/README.md)
 is the runbook, including the one-time setup.
 
-The client below still stores everything on the device; wiring it to that server
-is the next pass.
+Once the stack is up, the same deploy builds the app against it and the client
+below talks to the server: sign up with a username, and what you post is what
+everyone at the school sees.
 
 ## How it behaves
 
 - **Nothing scrolls away.** The window itself never scrolls. The nav rail, the right rail
   and the screen header hold still; the middle column scrolls inside them. Messages splits
   further — the thread list and the message pane scroll independently.
-- **Everything is saved.** State goes to `localStorage` (debounced); photos, clips,
-  sketches and attachments go to **IndexedDB** as real blobs, referenced by id. Reload and
-  it's all there. `⋯ → export my data` writes a JSON file; `⋯ → reset everything` wipes both
-  stores.
-- **You create everything.** First run asks who you are. After that: make a club, add its
-  members, post to it, book what's coming up, keep a todo list, message people and club
-  rooms. Every screen has an empty state that says what to do next.
+- **Everything is saved.** Locally, state goes to `localStorage` (debounced) and photos,
+  clips, sketches and attachments go to **IndexedDB** as real blobs, referenced by id. On a
+  server, every action is applied to the screen first and sent as a mutation after; if the
+  server refuses it, the screen says so and reads the truth back. `settings → export my
+  data` writes a JSON file; `settings → reset everything` wipes this device.
+- **You look around first.** Reading, searching and opening things work signed out. The
+  "who are you?" sheet appears the first time you try to put your name on something, says
+  which thing, and hands you straight back to it. Locally it asks for a name; on a server
+  it is the account form — sign up with a username (checked live) or sign in.
+- **You create everything.** Make a club, add its members, post to it, book what's coming
+  up, keep a todo list, message people and club rooms. Every screen has an empty state that
+  says what to do next.
+- **Other people show up.** On a server, someone else's post, reply or like appears without
+  a refresh: the client listens to the realtime publication and re-reads on any change.
 
 ## What's here
 
 | screen | notes |
 | --- | --- |
 | feed | composer, for-you / your-clubs tabs, the post-flight animation |
+| explore | search across clubs, people and posts; when idle, the clubs active this week, people to follow, what's coming up |
 | clubs | make a club (name, where it meets, picture), follow, explore |
 | gallery | every photo and clip, three across, bento spans, lightbox |
-| logs / files | every activity log and attachment across your clubs |
+| notifications | likes, boosts, replies, poll votes, follows, being added to a club — new since you last looked is tinted |
 | messages | dms and club rooms, real file attachments, share-a-post |
 | todo | per-club tasks, check off, remove |
+| saved | the posts you bookmarked, private to you |
+| settings | account (username, email, password, sign out), your data (export, upload what's on this device, reset), about |
 | profile | person or club: posts / replies / reposts / media, roster, edit |
 | post | one post, its stamp, comments |
+| logs / files | every activity log and attachment across your clubs |
 
-`logs` and `files` are implemented but have no nav entry — the design's nav is six items and
-that's deliberate. Reach them with `defaultScreen` or `actions.go('logs')`.
+The nav is laid out the way x's is — home, explore, notifications, messages, bookmarks,
+you — with franker's clubs, gallery and todo kept in. The phone tab bar has five targets
+(feed, explore, clubs, notifications, messages); "you" is the avatar in the top bar, and
+explore carries chips to gallery, todo, saved, logs, files and settings. Notifications are
+derived, not stored: on a server they are read off reactions, comments, votes, follows and
+rosters; locally there is nobody else to make them.
 
 ### Attachments are real
 
@@ -81,12 +106,19 @@ src/
     theme.ts      the same values as TS constants, for inline styles
   data/types.ts   the whole data model, and what persists
   lib/
-    storage.ts    localStorage load/save, export, reset
-    files.ts      IndexedDB blob store, object-URL cache, picker, download
-    format.ts     counts, relative time, initials, byte sizes, ids
+    backend/
+      types.ts    the Backend interface: boot, auth, files, one write per action
+      local.ts    this device — localStorage + IndexedDB
+      supabase.ts the server — auth, a full read into Data, mutations, storage, realtime, the import
+      map.ts      rows ↔ Data, pure and tested without a database
+      index.ts    picks one from the build's env
+    storage.ts    localStorage load/save, export
+    blobstore.ts  IndexedDB blob store and object-URL cache
+    files.ts      the file facade every component uses: put (with a purpose), url, download, picker
+    format.ts     counts, relative time, initials, byte sizes, ids (uuids)
     derive.ts     header copy and the counts the nav badges use
     hover.tsx     the `Hover` primitive — the prototype's style-hover attribute
-  state/store.tsx one context: persisted `data`, ephemeral `ui`, and every action
+  state/store.tsx one context: `data`, ephemeral `ui`, and every action — screen first, server after
   components/
     icons/        the hand-drawn glyph set (open stroked cubics on a 24×24 box)
     primitives/   Avatar, buttons and fields, empty/form plates, scribble fills
@@ -120,14 +152,28 @@ overrides.
 
 ## Notes and limits
 
-- **Local only.** One person, one browser. There is no server, no account and no sync —
-  clearing site data (or a different browser) starts over, which is why export exists.
-  Members you add are names on a roster, not people who can log in and reply.
+- **Local mode is one person, one browser.** No account, no sync — clearing site data (or a
+  different browser) starts over, which is why export exists. Members you add are names on
+  a roster, not people who can log in and reply, so notifications stay empty.
+- **Server mode is one school.** Reading is school-wide and needs an account; signed out
+  you see the shell and the sheet. Members are accounts: the roster adds by name or
+  `@username`. Only the person who made a club can delete it, only the poster can delete a
+  post — the same rules the policies in `infra/migrations` enforce.
+- **Files pick a bucket by purpose.** `avatars` (public), `media` (post attachments,
+  readable by the school), `dm-media` (readable only by the thread). `putFile(blob,
+  purpose)` decides; a file id on the server is `<bucket>/<uid>/<uuid>.<ext>`.
+- **Moving a device's data up.** `settings → upload what's on this device` copies clubs,
+  posts, files, todos and sessions made locally onto the server, once, then clears the
+  device. Roster names and messages to them stay behind — they were not accounts.
 - **Storage.** `localStorage` holds the text; files live in IndexedDB, so large clips are
   limited by the browser's quota, not by a 5 MB cap.
 - **Timestamps are real.** "12m", "4h", "1w" are computed from when you posted.
 - **Deep links.** `copy link` gives you `…/#post-<id>`; opening that link jumps to the post
-  on this device.
+  once whatever holds the posts has answered.
+- **Not exercised against a live database here.** The row mapping is unit-tested and every
+  screen was driven in a headless browser in both modes, but the sandbox this was built in
+  cannot reach a Supabase stack. Expect the first sign-up on a fresh box to be the real
+  test; `infra/README.md` says where to look.
 
 ## Source
 
