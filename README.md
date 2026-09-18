@@ -166,12 +166,18 @@ overrides.
 - **Local mode is one person, one browser.** No account, no sync — clearing site data (or a
   different browser) starts over, which is why export exists. Members you add are names on
   a roster, not people who can log in and reply, so notifications stay empty.
-- **Server mode is one school.** Signup is open — that is the product, not an oversight —
-  and reading is school-wide. Members are accounts, and there are exactly three ways onto a
-  roster: an invitation to an `@username`, an invitation to an email address (which waits
-  until somebody signs up with it), or a request that a member approves. Only the person
-  who made a club can delete it, only the poster can delete a post — the same rules the
-  policies in `infra/migrations` enforce.
+- **Server mode is one school, and it reads in public.** Signup is open — that is the
+  product, not an oversight — and since `0007_public_reading.sql` so is reading: clubs,
+  posts, photos, replies and profiles are readable by anyone, signed in or not, which is
+  what makes "you look around first" true on a server rather than only on a device. Say it
+  plainly before you deploy this for real children: everything a student posts is on the
+  open internet, and crawlers will find it. Messages, todos, saved posts and invitations
+  are the exception and stay behind an account. Members are accounts, and there are exactly
+  three ways onto a roster: an invitation to an `@username`, an invitation to an email
+  address (which waits until somebody signs up with it), or a request that a member
+  approves. Only the person who made a club can delete it, only the poster can delete a
+  post — the same rules the policies in `infra/migrations` enforce. Nobody signed out can
+  write anything at all.
 - **Files pick a bucket by purpose.** `avatars` (public), `media` (post attachments,
   readable by the school), `dm-media` (readable only by the thread). `putFile(blob,
   purpose)` decides; a file id on the server is `<bucket>/<uid>/<uuid>.<ext>`.

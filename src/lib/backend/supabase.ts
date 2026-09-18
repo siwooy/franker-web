@@ -81,7 +81,22 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
     }
   }
 
-  async function loadRows(uidNow: string): Promise<Rows> {
+  /**
+   * Every row this account is allowed to see. `uidNow` is null for a visitor
+   * who has not signed in.
+   *
+   * 0007 lets anon read the school's own tables — clubs, posts, who is in
+   * what, replies, votes and what is coming up. It does not let anon read
+   * anything belonging to one person or one thread, so those reads are not
+   * attempted at all rather than issued and refused: `mine` skips them and
+   * leaves the array empty. Every screen that needs them is locked signed
+   * out anyway (see `isLocked` in lib/derive).
+   */
+  async function loadRows(uidNow: string | null): Promise<Rows> {
+    const uid = uidNow; // const, so it narrows inside the closures below
+    const mine = <T>(read: (id: string) => Promise<T[]>): Promise<T[]> =>
+      uid ? read(uid) : Promise.resolve([]);
+
     const [
       profiles,
       clubs,
@@ -109,9 +124,9 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
       all<ProfileRow>('profiles'),
       all<ClubRow>('clubs'),
       all<ClubMemberRow>('club_members'),
-      all<ClubFollowRow>('club_follows', '*', (q) => q.eq('profile_id', uidNow)),
-      all<ProfileFollowRow>('profile_follows', '*', (q) => q.eq('follower_id', uidNow)),
-      all<ProfileFollowRow>('profile_follows', '*', (q) => q.eq('followee_id', uidNow)),
+      mine((id) => all<ClubFollowRow>('club_follows', '*', (q) => q.eq('profile_id', id))),
+      mine((id) => all<ProfileFollowRow>('profile_follows', '*', (q) => q.eq('follower_id', id))),
+      mine((id) => all<ProfileFollowRow>('profile_follows', '*', (q) => q.eq('followee_id', id))),
       all<PostRow>('posts', '*', (q) => q.order('created_at', { ascending: false })),
       all<ContributorRow>('post_contributors'),
       all<ItemRow>('post_items'),
@@ -119,17 +134,17 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
       all<CommentRow>('comments'),
       all<ReactionRow>('post_reactions'),
       all<CommentReactionRow>('comment_reactions'),
-      all<ThreadRow>('threads'),
-      all<ParticipantRow>('thread_participants'),
-      all<MessageRow>('messages'),
-      all<AttachmentRow>('message_attachments'),
-      all<TodoRow>('todos'),
+      mine(() => all<ThreadRow>('threads')),
+      mine(() => all<ParticipantRow>('thread_participants')),
+      mine(() => all<MessageRow>('messages')),
+      mine(() => all<AttachmentRow>('message_attachments')),
+      mine(() => all<TodoRow>('todos')),
       all<SessionRow>('sessions'),
-      all<SaveRow>('post_saves', '*', (q) => q.eq('profile_id', uidNow)),
+      mine((id) => all<SaveRow>('post_saves', '*', (q) => q.eq('profile_id', id))),
       // No filter on either: the read policies already narrow these to yours
       // and your clubs', and asking for more would only be refused.
-      all<InviteRow>('club_invites'),
-      all<JoinRequestRow>('club_join_requests'),
+      mine(() => all<InviteRow>('club_invites')),
+      mine(() => all<JoinRequestRow>('club_join_requests')),
     ]);
     let postTo: ID | null = null;
     try {
@@ -138,7 +153,9 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
       /* fine */
     }
     return {
-      me: uidNow,
+      /* toData resolves this against `profiles`; an empty string matches
+         nothing, which is exactly how a visitor gets `meId: null` */
+      me: uid || '',
       profiles,
       clubs,
       clubMembers,
@@ -165,9 +182,15 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
     };
   }
 
-  /** everything, as Data; one load at a time, the rest share it */
+  /**
+   * Everything, as Data; one load at a time, the rest share it.
+   *
+   * There is no signed-out shortcut here any more. A visitor reads the
+   * school's tables the same way a member does — 0007 decides what comes
+   * back — so looking around works before there is an account, which is
+   * what the front of this app has always claimed.
+   */
   function load(): Promise<Data> {
-    if (!me) return Promise.resolve(EMPTY_DATA);
     if (!loading) {
       const who = me;
       loading = loadRows(who)
@@ -205,13 +228,6 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
       .subscribe();
   }
 
-  function unlisten() {
-    if (channel) {
-      sb.removeChannel(channel).catch(() => undefined);
-      channel = null;
-    }
-  }
-
   async function becomeSignedIn(id: string, email: string | null) {
     me = id;
     mail = email;
@@ -219,12 +235,16 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
     await refresh();
   }
 
+  /* Signing out is not the same as seeing nothing. The account's own rows go
+     — follows, saves, threads, todos — and what is left is what any visitor
+     may read. The realtime channel stays up for the same reason: the school
+     keeps moving whether or not you are signed in. */
   function becomeSignedOut() {
     me = null;
     mail = null;
-    unlisten();
     signed.clear();
-    tell(EMPTY_DATA);
+    listen();
+    refresh().catch(() => tell(EMPTY_DATA));
   }
 
   sb.auth.onAuthStateChange((event, session) => {
@@ -730,9 +750,10 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
     boot: async () => {
       const { data } = await sb.auth.getSession();
       const user = data.session?.user;
-      if (!user) return EMPTY_DATA;
-      me = user.id;
-      mail = user.email || null;
+      me = user?.id ?? null;
+      mail = user?.email ?? null;
+      /* listening signed out too: a visitor watching the feed sees a new post
+         arrive without a refresh, the same as everybody else */
       listen();
       return load();
     },
