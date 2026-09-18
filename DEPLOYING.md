@@ -21,6 +21,23 @@ If you would rather run Supabase yourself on a box you own, that is
 [`infra/README.md`](infra/README.md) instead — same schema, same client, more
 work. See [Which one](#which-one) at the bottom.
 
+## What is live
+
+| | |
+| --- | --- |
+| site | `franker.club`, and `franker.pages.dev` |
+| Pages project | `franker`, building `main` from `siwooy/franker-web` |
+| Supabase project | `franker` (ref `xztefnxbfinwylplmcos`), Sydney, free plan |
+| email confirmation | off — see [step 3](#3-decide-about-email-confirmation) |
+
+Two settings differ from the defaults, both deliberately. **Automatically expose
+new tables** is off, which is safe here because every table grants explicitly
+(`0002:301`, `0005:24`, `0006:446-449`) rather than relying on Supabase's
+defaults — so a future table you forget to grant on stays invisible to the API
+instead of silently readable. And the key wired into Pages is a **publishable
+key** (`sb_publishable_…`), Supabase's replacement for the legacy anon key; it
+is a drop-in for `createClient` and browser-safe by design.
+
 ---
 
 ## Before you start
