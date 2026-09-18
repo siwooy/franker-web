@@ -82,7 +82,9 @@ export function FeedScreen() {
               color: C.quietText,
             }}
           >
-            that's everything your clubs posted this term
+            {data.meId
+              ? "that's everything your clubs posted this term"
+              : "that's everything the school posted this term"}
           </div>
         </div>
       )}
