@@ -14,10 +14,12 @@ import { SavedScreen } from '@/components/screens/SavedScreen';
 import { SettingsScreen } from '@/components/screens/SettingsScreen';
 import { SetupScreen } from '@/components/screens/SetupScreen';
 import { TodoScreen } from '@/components/screens/TodoScreen';
+import { SignedOut } from '@/components/primitives/SignedOut';
 import { NavRail } from '@/components/shell/NavRail';
 import { PhoneTabBar, PhoneTopBar } from '@/components/shell/PhoneBars';
 import { RightRail } from '@/components/shell/RightRail';
 import { ScreenHeader } from '@/components/shell/ScreenHeader';
+import { isLocked } from '@/lib/derive';
 import { FrankerProvider, useFranker, type FrankerProps } from '@/state/store';
 import { C, FONT } from '@/styles/theme';
 
@@ -50,12 +52,21 @@ function Franker() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ui.booting]);
 
-  /* No wall here on purpose. You can read the feed, open a club, look at the
-     gallery and search without saying who you are; the sheet appears the first
-     time you try to put your name on something. */
+  /* No wall in front of the school's own screens, on purpose: the feed, a club,
+     the gallery and search all open without saying who you are, and the sheet
+     appears the first time you try to put your name on something.
+
+     A person's own screens are the exception. Messages, notifications, saved,
+     todo, logs, files and settings hold nothing for somebody with no name, so
+     they say so instead of rendering an empty shell that reads as broken. The
+     list lives in lib/derive so the rail and the header agree with this. */
+  const locked = isLocked(data, screen);
+
   const phone = vw < 720;
-  const wide = screen === 'messages' && !phone;
-  const compact = vw < 1180 || screen === 'messages';
+  /* messages earns the extra width for its two panes; a locked plate does not,
+     so signed out it stays a normal 640 column with the full rail beside it */
+  const wide = screen === 'messages' && !phone && !locked;
+  const compact = vw < 1180 || (screen === 'messages' && !locked);
   const showRail = props.showRightRail !== false && vw >= 1060 && !phone && !wide;
   const tileHeight = Math.round(((phone ? Math.min(vw, 640) : 640) - 6) / 3);
 
@@ -96,26 +107,32 @@ function Franker() {
               flex: 1,
               minHeight: 0,
               /* messages manages its own panes; every other screen just scrolls */
-              display: screen === 'messages' ? 'flex' : 'block',
+              display: screen === 'messages' && !locked ? 'flex' : 'block',
               flexDirection: 'column',
               overflowY: wide ? 'hidden' : 'auto',
               overflowX: 'hidden',
               paddingBottom: phone ? 58 : 0,
             }}
           >
-            {screen === 'feed' && <FeedScreen />}
-            {screen === 'explore' && <ExploreScreen />}
-            {screen === 'notifications' && <NotificationsScreen />}
-            {screen === 'saved' && <SavedScreen />}
-            {screen === 'settings' && <SettingsScreen />}
-            {screen === 'clubs' && <ClubsScreen />}
-            {screen === 'gallery' && <GalleryScreen tileHeight={tileHeight} />}
-            {screen === 'logs' && <LogsScreen />}
-            {screen === 'files' && <FilesScreen />}
-            {screen === 'profile' && <ProfileScreen />}
-            {screen === 'post' && <PostScreen />}
-            {screen === 'messages' && <MessagesScreen phone={phone} />}
-            {screen === 'todo' && <TodoScreen />}
+            {locked ? (
+              <SignedOut screen={screen} />
+            ) : (
+              <>
+                {screen === 'feed' && <FeedScreen />}
+                {screen === 'explore' && <ExploreScreen />}
+                {screen === 'notifications' && <NotificationsScreen />}
+                {screen === 'saved' && <SavedScreen />}
+                {screen === 'settings' && <SettingsScreen />}
+                {screen === 'clubs' && <ClubsScreen />}
+                {screen === 'gallery' && <GalleryScreen tileHeight={tileHeight} />}
+                {screen === 'logs' && <LogsScreen />}
+                {screen === 'files' && <FilesScreen />}
+                {screen === 'profile' && <ProfileScreen />}
+                {screen === 'post' && <PostScreen />}
+                {screen === 'messages' && <MessagesScreen phone={phone} />}
+                {screen === 'todo' && <TodoScreen />}
+              </>
+            )}
           </div>
         </main>
 

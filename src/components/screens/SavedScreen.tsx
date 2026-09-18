@@ -5,18 +5,10 @@ import { C } from '@/styles/theme';
 
 /** the posts you bookmarked — x's bookmarks, kept private to you */
 export function SavedScreen() {
-  const { data, actions, mode } = useFranker();
+  const { data, actions } = useFranker();
   const posts = savedPosts(data);
 
-  if (mode === 'server' && !data.meId) {
-    return (
-      <EmptyCard
-        title="you're looking around"
-        note="sign in and the posts you save are kept here, on every device."
-        action={<Btn onClick={actions.openMe}>say who you are</Btn>}
-      />
-    );
-  }
+  /* signed out never reaches here — App hands this screen to `SignedOut` */
 
   if (!posts.length) {
     return (
