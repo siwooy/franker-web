@@ -108,8 +108,17 @@ create policy dm_media_delete_own on storage.objects
 -- `media` now means exactly one thing: attachments on a post, which the whole
 -- school is meant to see. The read stays wide on purpose; it is no longer wide
 -- over anybody's private files.
-comment on table storage.objects is
-  'media = club post attachments, school-wide read. dm-media = thread only. avatars = public.';
+-- Only the table's owner may comment on it. Self-hosted, that is the postgres
+-- role this migration runs as; on hosted Supabase the storage tables belong to
+-- supabase_storage_admin, so the note is skipped. It documents, nothing more.
+do $$
+begin
+  execute $c$comment on table storage.objects is
+    'media = club post attachments, school-wide read. dm-media = thread only. avatars = public.'$c$;
+exception
+  when insufficient_privilege then
+    raise notice 'not the owner of storage.objects; skipping the comment';
+end $$;
 
 -- ------------------------------------------------------ 4: avatar listing --
 
