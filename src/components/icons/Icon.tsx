@@ -110,9 +110,15 @@ export const GLYPHS = {
       'M19.8 14.9 C15.5 15.6, 10.9 15.5, 6.7 14.9 C7.9 16.2, 9.2 17.4, 10.4 18.7',
     ],
   },
+  /**
+   * A heart, drawn in one stroke from the bottom point and back to it, so the
+   * shape closes and `fill` has something to fill when a post is liked. The
+   * two lobes are deliberately not mirrored — the left sits a little higher
+   * and wider than the right, the way a hand draws one.
+   */
   like: {
     paths: [
-      'M12 4.7 C15.7 4.6, 19.3 7.9, 19.2 11.8 C19.1 15.9, 15.6 19.4, 11.6 19.2 C7.7 19, 4.6 15.5, 4.8 11.6 C5 7.8, 8.3 4.8, 12 4.7',
+      'M12.1 20.3 C8.6 17.2, 5.1 14.3, 4.4 10.5 C3.9 7.5, 6.1 5, 8.6 5.2 C10.3 5.3, 11.4 6.7, 12 8.2 C12.7 6.7, 13.8 5.4, 15.4 5.4 C18 5.3, 20.1 7.9, 19.6 10.7 C18.9 14.4, 15.4 17.3, 12.1 20.3',
     ],
   },
   share: {
