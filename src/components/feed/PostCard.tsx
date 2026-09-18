@@ -607,6 +607,11 @@ const actionBtn = {
   alignItems: 'center',
   gap: 8,
   border: 'none',
+  /* Without this a <button> keeps the UA's `buttonface`, which on this page
+     reads as a white highlight. The controls that toggle — like, boost, save —
+     set their own background and never showed it; reply and share did. */
+  background: 'none',
+  fontFamily: 'inherit',
   fontSize: 13,
   fontWeight: 700,
   padding: '7px 10px',
