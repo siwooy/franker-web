@@ -33,13 +33,14 @@ export function Composer() {
   const can = !!club && (ui.draft.trim().length > 0 || ui.attachments.length > 0) && left >= 0;
   const live = can || ui.posting;
 
-  /* With a server, nothing is readable signed out, so the composer is the
-     place that says so rather than a menu of clubs that is not there. */
+  /* Since 0007 the feed below this reads fine without an account, so this is
+     no longer an apology for an empty screen — it is the one thing a visitor
+     cannot do, in the place they would try to do it. */
   if (mode === 'server' && !data.meId) {
     return (
       <EmptyCard
         title="you're looking around"
-        note="sign in to see what your clubs posted, or make an account and start one."
+        note="reading is open to anyone. make an account when you want to post, reply, or join a club."
         action={<Btn onClick={actions.openMe}>say who you are</Btn>}
       />
     );
