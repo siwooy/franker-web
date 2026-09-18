@@ -77,6 +77,7 @@ recoverable by running the whole set again.
 | `0004_tighten_access.sql` | the access-control corrections — splits out `dm-media`, closes the self-add hole |
 | `0005_saves_notices_realtime.sql` | saved posts, timestamps the notifications screen needs, realtime |
 | `0006_joining.sql` | invitations and join requests — the door on a club |
+| `0007_public_reading.sql` | lets `anon` **read** the school's tables, so looking around works without an account |
 
 Either paste each file into the SQL editor in order, or from a checkout:
 
