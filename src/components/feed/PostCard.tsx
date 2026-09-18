@@ -448,40 +448,7 @@ export function PostCard({ post: p }: { post: Post }) {
             padding: detail ? '7px 0' : 0,
           }}
         >
-          <Hover
-            as="button"
-            type="button"
-            onClick={(e: MouseEvent) => {
-              e.stopPropagation();
-              if (!detail) actions.openPost(p.id);
-              else replyRef.current?.focus();
-            }}
-            style={{ ...actionBtn, color: C.quietText, borderRadius: '10px 8px 9px 11px' }}
-            hoverStyle={{ color: C.ink, background: C.tint3 }}
-          >
-            <Icon name="reply" size={17} />
-            {counts ? n(p.comments.length) : 'reply'}
-          </Hover>
-
-          <Hover
-            as="button"
-            type="button"
-            onClick={(e: MouseEvent) => {
-              e.stopPropagation();
-              actions.toggleBoost(p.id);
-            }}
-            style={{
-              ...actionBtn,
-              background: boosted ? C.wash : 'none',
-              color: boosted ? C.ink : C.quietText,
-              borderRadius: '8px 11px 10px 9px',
-            }}
-            hoverStyle={{ color: C.ink }}
-          >
-            <Icon name="boost" size={17} />
-            {counts ? n(p.boosts.length) : 'share in'}
-          </Hover>
-
+          {/* the heart leads: liking is the one thing almost everybody does */}
           <Hover
             as="button"
             type="button"
@@ -506,13 +473,49 @@ export function PostCard({ post: p }: { post: Post }) {
             type="button"
             onClick={(e: MouseEvent) => {
               e.stopPropagation();
+              if (!detail) actions.openPost(p.id);
+              else replyRef.current?.focus();
+            }}
+            style={{ ...actionBtn, color: C.quietText, borderRadius: '10px 8px 9px 11px' }}
+            hoverStyle={{ color: C.ink }}
+          >
+            <Icon name="reply" size={17} />
+            {counts ? n(p.comments.length) : 'reply'}
+          </Hover>
+
+          <Hover
+            as="button"
+            type="button"
+            onClick={(e: MouseEvent) => {
+              e.stopPropagation();
+              actions.toggleBoost(p.id);
+            }}
+            style={{
+              ...actionBtn,
+              background: boosted ? C.wash : 'none',
+              color: boosted ? C.ink : C.quietText,
+              borderRadius: '8px 11px 10px 9px',
+            }}
+            hoverStyle={{ color: C.ink }}
+          >
+            <Icon name="boost" size={17} />
+            {counts ? n(p.boosts.length) : 'share in'}
+          </Hover>
+
+          {/* the glyph carries this one, the way the bookmark beside it does */}
+          <Hover
+            as="button"
+            type="button"
+            aria-label="share"
+            title="share"
+            onClick={(e: MouseEvent) => {
+              e.stopPropagation();
               actions.openShare(p.id);
             }}
             style={{ ...actionBtn, color: C.quietText, borderRadius: '9px 10px 11px 8px' }}
-            hoverStyle={{ color: C.ink, background: C.tint3 }}
+            hoverStyle={{ color: C.ink }}
           >
             <Icon name="share" size={17} />
-            share
           </Hover>
 
           <Hover
