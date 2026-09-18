@@ -23,22 +23,29 @@ npm run typecheck
 
 ## Deploying
 
-This repo is the deployment. The box in London runs a checkout of it, and one
-command puts both halves live — the Supabase stack behind `api.franker.club` and
-this app behind `franker.club`:
+Two ways, same schema and same client. The app reads `VITE_SUPABASE_URL` and
+`VITE_SUPABASE_ANON_KEY` at build time and talks to whatever is behind them, so
+moving between these is a dump, a restore and two variables.
+
+**Hosted — [`DEPLOYING.md`](DEPLOYING.md).** Cloudflare Pages serves the built
+app, a hosted Supabase project is the API. No machine to run, and the auth
+emails password reset needs actually send. A deploy is a push. Start here.
+
+**Your own box — [`infra/README.md`](infra/README.md).** The Supabase stack
+behind `api.franker.club` and this app behind `franker.club`, both from a
+checkout of this repo:
 
 ```bash
 cd /srv/franker/repo && git pull && sudo infra/scripts/deploy.sh
 ```
 
-Everything that describes the deployment — domains, versions, what is turned on
-— is committed in [`infra/config.env`](infra/config.env). The passwords and keys
-are generated on the box and never enter git. [`infra/README.md`](infra/README.md)
-is the runbook, including the one-time setup.
+Everything that describes that deployment — domains, versions, what is turned on
+— is committed in [`infra/config.env`](infra/config.env); the passwords and keys
+are generated on the box and never enter git. Worth the work once storage costs
+more than a server does, or when the data has to sit on hardware you control.
 
-Once the stack is up, the same deploy builds the app against it and the client
-below talks to the server: sign up with a username, and what you post is what
-everyone at the school sees.
+Either way the client below talks to the server: sign up with a username, and
+what you post is what everyone at the school sees.
 
 ## How it behaves
 
