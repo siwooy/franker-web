@@ -36,15 +36,7 @@ export function NotificationsScreen() {
     return () => window.clearTimeout(t);
   }, [actions, data.notices.length]);
 
-  if (mode === 'server' && !data.meId) {
-    return (
-      <EmptyCard
-        title="you're looking around"
-        note="sign in and anything people do with your posts lands here."
-        action={<Btn onClick={actions.openMe}>say who you are</Btn>}
-      />
-    );
-  }
+  /* signed out never reaches here — App hands this screen to `SignedOut` */
 
   if (!data.notices.length) {
     return (

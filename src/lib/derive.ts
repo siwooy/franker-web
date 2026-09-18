@@ -1,4 +1,4 @@
-import type { Data, ID, Invite, JoinRequest } from '@/data/types';
+import type { Data, ID, Invite, JoinRequest, Screen } from '@/data/types';
 import {
   clubById,
   flat,
@@ -12,6 +12,32 @@ import {
   type UiState,
 } from '@/state/store';
 import { plural } from './format';
+
+/**
+ * The screens that are a person's rather than the school's. Signed out they
+ * hold nothing and never will, so the router hands them to `SignedOut`, the
+ * rail draws them quiet, and the header drops its subtitle — every one of
+ * those subtitles ("nothing unread", "nothing saved yet") is a statement
+ * about somebody who does not exist yet.
+ *
+ * feed, explore, clubs and gallery are deliberately not here: they are the
+ * school's, and what they show signed out is a matter for their own empty
+ * states rather than a locked door.
+ */
+export const PERSONAL: ReadonlySet<Screen> = new Set<Screen>([
+  'messages',
+  'notifications',
+  'saved',
+  'todo',
+  'logs',
+  'files',
+  'settings',
+]);
+
+/** whether this screen is one of a person's and there is no person yet */
+export function isLocked(d: Data, screen: Screen): boolean {
+  return !d.meId && PERSONAL.has(screen);
+}
 
 export function unreadTotal(d: Data): number {
   return d.threads.filter((t) => isUnread(d, t)).length;
@@ -83,6 +109,10 @@ export interface HeaderCopy {
 }
 
 export function headerCopy(d: Data, ui: UiState): HeaderCopy {
+  /* a locked screen keeps its title and loses its subtitle: "nothing unread"
+     and "nothing saved yet" both describe a person who is not there yet */
+  if (isLocked(d, ui.screen)) return { title: ui.screen, sub: '' };
+
   const media = flat(d.posts, ['photo', 'video']);
   const logs = flat(d.posts, ['log']);
   const files = flat(d.posts, ['file']);

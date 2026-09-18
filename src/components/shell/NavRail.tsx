@@ -1,7 +1,7 @@
 import { Icon } from '@/components/icons/Icon';
 import { Avatar } from '@/components/primitives/Avatar';
 import type { Screen } from '@/data/types';
-import { openTodoCount, unreadTotal, unseenCount } from '@/lib/derive';
+import { PERSONAL, openTodoCount, unreadTotal, unseenCount } from '@/lib/derive';
 import { plural } from '@/lib/format';
 import { Hover } from '@/lib/hover';
 import { me as meOf, useFranker } from '@/state/store';
@@ -67,6 +67,10 @@ export function NavRail({ compact, gap }: NavRailProps) {
                 : item.key === 'notifications'
                   ? unseen > 0
                   : false;
+          /* signed out, the screens that are yours rather than the school's are
+             drawn in the quiet tone — so the rail says which ones are waiting on
+             a name before you click one and find out */
+          const locked = !me && PERSONAL.has(item.key as Screen);
           return (
             <Hover
               key={item.key}
@@ -86,7 +90,7 @@ export function NavRail({ compact, gap }: NavRailProps) {
                 padding: '10px 12px',
                 borderRadius: item.radius,
                 background: active === item.key ? C.tint2 : 'none',
-                color: C.ink,
+                color: locked ? C.quietText : C.ink,
                 textDecoration: 'none',
                 transition: T,
               }}
