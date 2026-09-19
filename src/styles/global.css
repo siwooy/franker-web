@@ -9,6 +9,20 @@ body {
   background: var(--page);
   /* the app shell owns scrolling — the nav, the rail and the header hold still */
   overflow: hidden;
+
+  /* Manrope was applied on the app shell div, so `body` itself computed to the
+     UA serif. Anything rendered outside that div — a portal, an error boundary
+     fallback, the frame before hydration — came out in Times New Roman. */
+  font-family: Manrope, Verdana, sans-serif;
+
+  /* franker is a light-only design (three greys, no dark palette). Declaring it
+     stops a dark-OS browser painting form controls, the caret and the
+     scrollbars from its own dark theme on top of that. */
+  color-scheme: light;
+
+  /* ::selection and the scrollbars are already themed; the caret was the one
+     browser surface still left at the default. */
+  caret-color: var(--text-strong);
 }
 
 * {
