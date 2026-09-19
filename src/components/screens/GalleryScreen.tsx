@@ -7,16 +7,26 @@ import { Hover } from '@/lib/hover';
 import { clubById, mediaList, useFranker } from '@/state/store';
 import { C, EASE } from '@/styles/theme';
 
-/** every photo and clip from every club, three across */
-export function GalleryScreen({ tileHeight }: { tileHeight: number }) {
-  const { data, actions } = useFranker();
+/**
+ * Every photo and clip from every club, three across.
+ *
+ * This is no longer a screen of its own. Explore is where you go looking for
+ * things you have not seen, and a wall of the school's pictures is the best
+ * answer to that — so the grid lives inside explore now, the way instagram
+ * puts the grid behind its search box. It measures its own tiles rather than
+ * being handed a height, because it no longer has a screen to be handed one by.
+ */
+export function MediaGrid() {
+  const { data, actions, vw } = useFranker();
   const tiles = mediaList(data);
+  const phone = vw < 720;
+  const tileHeight = Math.round(((phone ? Math.min(vw, 640) : 640) - 6) / 3);
 
   if (!tiles.length) {
     return (
       <EmptyCard
         title="no photos or clips yet"
-        note="anything you attach to a post shows up here, newest first."
+        note="anything anyone attaches to a post shows up here, newest first."
       />
     );
   }
