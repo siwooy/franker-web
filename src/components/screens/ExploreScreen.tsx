@@ -9,12 +9,13 @@ import { Hover } from '@/lib/hover';
 import { clubById, useFranker } from '@/state/store';
 import { C, EASE, T } from '@/styles/theme';
 import { matchesQuery } from './FeedScreen';
+import { MediaGrid } from './GalleryScreen';
 
 const WEEK = 7 * 24 * 60 * 60 * 1000;
 
-/** the places that are not on the rail: where they live on a phone */
+/** the places that are not on the rail: where they live on a phone.
+    gallery is gone from here — the grid is on this screen now. */
 const SHORTCUTS: { key: Screen; label: string; radius: string }[] = [
-  { key: 'gallery', label: 'gallery', radius: '11px 8px 10px 9px' },
   { key: 'todo', label: 'todo', radius: '9px 11px 8px 10px' },
   { key: 'saved', label: 'saved', radius: '10px 9px 11px 8px' },
   { key: 'logs', label: 'logs', radius: '11px 9px 8px 10px' },
@@ -156,6 +157,18 @@ export function ExploreScreen() {
           ))}
         </div>
       )}
+
+      {/* Idle explore ends in the wall of everything the school has posted —
+          the gallery, which used to be its own rail entry. Searching replaces
+          it with results: a grid of unrelated pictures under a set of matches
+          would be noise, not discovery. */}
+      {!q && (
+        <>
+          <SectionHead>everything posted</SectionHead>
+          <MediaGrid />
+        </>
+      )}
+
       <div style={{ padding: '26px 22px 60px' }} />
     </div>
   );

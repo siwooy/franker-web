@@ -4,6 +4,20 @@ import { Hover } from '@/lib/hover';
 import { isMe, useFranker } from '@/state/store';
 import { C, EASE, T } from '@/styles/theme';
 
+/** read by assistive tech, painted nowhere — the feed's heading uses this */
+const SR_ONLY = {
+  position: 'absolute',
+  width: 1,
+  height: 1,
+  margin: -1,
+  padding: 0,
+  overflow: 'hidden',
+  clip: 'rect(0 0 0 0)',
+  clipPath: 'inset(50%)',
+  whiteSpace: 'nowrap',
+  border: 0,
+} as const;
+
 /** sticky inside the middle column — the only place blur is allowed */
 export function ScreenHeader() {
   const { data, ui, actions, vw } = useFranker();
@@ -57,9 +71,21 @@ export function ScreenHeader() {
         <div style={{ flex: 1, minWidth: 0 }}>
           {/* The page had no h1-h6 at all: every screen title was a div, so a
               screen reader got no outline and "what page am I on" had a visual
-              answer but no programmatic one. Same type, same weight — this is
-              semantics, not a look change. */}
-          <h1 style={{ fontSize: phone ? 21 : 26, fontWeight: 800, margin: 0, letterSpacing: 'inherit' }}>
+              answer but no programmatic one.
+
+              The feed hides the word. It is the one screen you land on, the
+              wordmark is already overhead on both layouts, and the tabs under
+              this say what you are looking at — "feed" above "for you / your
+              clubs" was a label for something nobody had to be told. The h1
+              stays in the accessibility tree, which is the half that was
+              actually missing. */}
+          <h1
+            style={
+              isFeed
+                ? SR_ONLY
+                : { fontSize: phone ? 21 : 26, fontWeight: 800, margin: 0, letterSpacing: 'inherit' }
+            }
+          >
             {title}
           </h1>
           {!!sub && <div style={{ fontSize: phone ? 13 : 14, color: C.quietText, marginTop: 1 }}>{sub}</div>}

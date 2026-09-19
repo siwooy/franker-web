@@ -4,7 +4,6 @@ import { ShareSheet, Toast } from '@/components/overlays/ShareSheet';
 import { ClubsScreen } from '@/components/screens/ClubsScreen';
 import { ExploreScreen } from '@/components/screens/ExploreScreen';
 import { FeedScreen } from '@/components/screens/FeedScreen';
-import { GalleryScreen } from '@/components/screens/GalleryScreen';
 import { FilesScreen, LogsScreen } from '@/components/screens/LogsScreen';
 import { MessagesScreen } from '@/components/screens/MessagesScreen';
 import { NotificationsScreen } from '@/components/screens/NotificationsScreen';
@@ -71,7 +70,6 @@ function Franker() {
   const wide = screen === 'messages' && !phone && !locked;
   const compact = vw < 1180 || (screen === 'messages' && !locked);
   const showRail = props.showRightRail !== false && vw >= 1060 && !phone && !wide;
-  const tileHeight = Math.round(((phone ? Math.min(vw, 640) : 640) - 6) / 3);
 
   return (
     <div
@@ -143,7 +141,9 @@ function Franker() {
                 {screen === 'saved' && <SavedScreen />}
                 {screen === 'settings' && <SettingsScreen />}
                 {screen === 'clubs' && <ClubsScreen />}
-                {screen === 'gallery' && <GalleryScreen tileHeight={tileHeight} />}
+                {/* gallery is a section of explore now, so /gallery routes there
+                    and nothing renders a gallery screen of its own */}
+                {screen === 'gallery' && <ExploreScreen />}
                 {screen === 'logs' && <LogsScreen />}
                 {screen === 'files' && <FilesScreen />}
                 {screen === 'profile' && <ProfileScreen />}

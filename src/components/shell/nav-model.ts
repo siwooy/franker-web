@@ -17,7 +17,6 @@ export const NAV: NavEntry[] = [
   { key: 'feed', label: 'feed', icon: 'feed', radius: '12px 9px 13px 10px' },
   { key: 'explore', label: 'explore', icon: 'search', radius: '10px 13px 9px 12px' },
   { key: 'clubs', label: 'clubs', icon: 'personPlus', radius: '13px 10px 12px 9px' },
-  { key: 'gallery', label: 'gallery', icon: 'gallery', radius: '9px 12px 10px 13px' },
   { key: 'notifications', label: 'notifications', icon: 'bell', radius: '12px 9px 13px 10px' },
   { key: 'messages', label: 'messages', icon: 'reply', radius: '10px 13px 9px 12px' },
   { key: 'todo', label: 'todo', icon: 'todo', radius: '13px 10px 12px 9px' },
@@ -34,10 +33,14 @@ export const PHONE_NAV: NavEntry[] = [
   { key: 'messages', label: 'messages', icon: 'reply', radius: '13px 10px 12px 11px' },
 ];
 
-/** a post reads as feed, a profile and settings read as you, logs and files as explore */
+/**
+ * A post reads as feed, a profile and settings read as you, and logs, files and
+ * gallery read as explore — gallery because the grid is a section of explore
+ * now rather than an entry of its own.
+ */
 export function activeNavKey(screen: Screen): string {
   if (screen === 'post') return 'feed';
   if (screen === 'profile' || screen === 'settings') return 'you';
-  if (screen === 'logs' || screen === 'files') return 'explore';
+  if (screen === 'logs' || screen === 'files' || screen === 'gallery') return 'explore';
   return screen;
 }

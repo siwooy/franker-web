@@ -23,7 +23,6 @@ import type { Data, ID, Screen } from '@/data/types';
 const PLAIN: readonly Screen[] = [
   'explore',
   'clubs',
-  'gallery',
   'logs',
   'files',
   'notifications',
@@ -69,6 +68,13 @@ export function routeOf(path: string, data: Data): Partial<RouteState> | null {
 
   if (PLAIN.includes(seg[0] as Screen) && seg.length === 1) {
     return { screen: seg[0] as Screen };
+  }
+
+  /* /gallery was its own screen until the grid moved inside explore. Links and
+     bookmarks pointing at it still open the grid; the url then corrects itself
+     to /explore, because pathOf no longer knows how to write /gallery. */
+  if (seg[0] === 'gallery' && seg.length === 1) {
+    return { screen: 'explore' };
   }
 
   if (seg[0] === 'post' && seg[1]) {
