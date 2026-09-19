@@ -39,7 +39,14 @@ export function MediaGrid() {
         gridAutoRows: tileHeight,
         gridAutoFlow: 'dense',
         gap: 3,
-        background: C.hairline,
+        /* The gaps used to be drawn by colouring the whole container and letting
+           it show between tiles. That works on a full grid and breaks on a thin
+           one: a school with a single picture got the tile plus two empty cells
+           of flat grey next to it — a slab, not a gutter. It only mattered once
+           the grid moved onto explore, where a near-empty school lands on it by
+           default. The page shows through instead, and the hairline stays on the
+           tiles that exist. */
+        background: C.page,
         borderBottom: `1px solid ${C.hairline}`,
       }}
     >
@@ -54,6 +61,10 @@ export function MediaGrid() {
               position: 'relative',
               gridRow: `span ${igSpan(i)}`,
               background: C.page,
+              /* the separation the container background used to provide, now
+                 carried by the tiles themselves so empty cells stay page */
+              outline: `1px solid ${C.hairline}`,
+              outlineOffset: -1,
               overflow: 'hidden',
               display: 'grid',
               placeItems: 'center',
