@@ -55,7 +55,13 @@ export function ScreenHeader() {
           </Hover>
         )}
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontSize: phone ? 21 : 26, fontWeight: 800 }}>{title}</div>
+          {/* The page had no h1-h6 at all: every screen title was a div, so a
+              screen reader got no outline and "what page am I on" had a visual
+              answer but no programmatic one. Same type, same weight — this is
+              semantics, not a look change. */}
+          <h1 style={{ fontSize: phone ? 21 : 26, fontWeight: 800, margin: 0, letterSpacing: 'inherit' }}>
+            {title}
+          </h1>
           {!!sub && <div style={{ fontSize: phone ? 13 : 14, color: C.quietText, marginTop: 1 }}>{sub}</div>}
         </div>
       </div>
