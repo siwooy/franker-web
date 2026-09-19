@@ -5,6 +5,7 @@ import type { ID } from '@/data/types';
 import { useFileUrl } from '@/lib/files';
 import { clock, url } from '@/lib/format';
 import { Hover } from '@/lib/hover';
+import { RICH_MOTION } from '@/lib/motion';
 import { C, EASE, T } from '@/styles/theme';
 
 const TRACK = 'M0 7 C50 5.6, 100 8.3, 150 6.9 C200 5.6, 250 8.2, 300 7 C333 6.2, 366 7.9, 400 7';
@@ -28,7 +29,7 @@ export function ScribbleFill({ loading = false, opacity = 0.55 }: { loading?: bo
         vectorEffect="non-scaling-stroke"
         opacity={opacity}
         style={
-          loading
+          loading && RICH_MOTION
             ? { strokeDasharray: '100 100', animation: 'frankerScribbleDraw 2.8s linear infinite both' }
             : undefined
         }
