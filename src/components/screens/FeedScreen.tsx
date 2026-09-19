@@ -15,8 +15,8 @@ export function matchesQuery(data: Data, p: Post, query: string): boolean {
   return `${club} ${p.text} ${who}`.toLowerCase().includes(q);
 }
 
-/** the design's loading state: a marker scribble drawing itself in, and a line that says so */
-export function LoadingPlate({ note = 'scribbling the feed in…' }: { note?: string }) {
+/** the loading state: two marker scribbles, breathing. no caption — the shapes say it */
+export function LoadingPlate() {
   return (
     <div style={{ padding: 22, display: 'flex', flexDirection: 'column', gap: 12 }}>
       {[0, 1].map((i) => (
@@ -33,7 +33,6 @@ export function LoadingPlate({ note = 'scribbling the feed in…' }: { note?: st
           <ScribbleFill loading opacity={0.4} />
         </div>
       ))}
-      <div style={{ fontSize: 13, fontWeight: 700, color: C.quietText, textAlign: 'center', padding: 8 }}>{note}</div>
     </div>
   );
 }
@@ -73,19 +72,9 @@ export function FeedScreen() {
           {posts.map((p) => (
             <PostCard key={p.id} post={p} />
           ))}
-          <div
-            style={{
-              padding: '26px 22px 60px',
-              textAlign: 'center',
-              fontSize: 13,
-              fontWeight: 700,
-              color: C.quietText,
-            }}
-          >
-            {data.meId
-              ? "that's everything your clubs posted this term"
-              : "that's everything the school posted this term"}
-          </div>
+          {/* no sign-off line: the list ending is what says the list has ended.
+              the space is still here so the last post clears the phone bar. */}
+          <div style={{ height: 40 }} />
         </div>
       )}
     </div>

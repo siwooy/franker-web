@@ -2,7 +2,7 @@ import { Icon } from '@/components/icons/Icon';
 import { PostCard } from '@/components/feed/PostCard';
 import { Avatar } from '@/components/primitives/Avatar';
 import { EmptyCard } from '@/components/primitives/Controls';
-import { plural, since } from '@/lib/format';
+import { since } from '@/lib/format';
 import { Hover } from '@/lib/hover';
 import { personById, useFranker } from '@/state/store';
 import { C, EASE } from '@/styles/theme';
@@ -87,19 +87,23 @@ export function PostScreen() {
         );
       })}
 
-      <div
-        style={{
-          padding: '26px 22px 60px',
-          textAlign: 'center',
-          fontSize: 13,
-          fontWeight: 700,
-          color: C.quietText,
-        }}
-      >
-        {post.comments.length
-          ? `end of ${plural(post.comments.length, 'comment', 'comments')}`
-          : 'no comments yet — say something'}
-      </div>
+      {/* the sign-off after the last comment is gone; the prompt when there are
+          none stays, because that one is asking for something */}
+      {post.comments.length ? (
+        <div style={{ height: 40 }} />
+      ) : (
+        <div
+          style={{
+            padding: '26px 22px 40px',
+            textAlign: 'center',
+            fontSize: 13,
+            fontWeight: 700,
+            color: C.quietText,
+          }}
+        >
+          no comments yet — say something
+        </div>
+      )}
     </div>
   );
 }
