@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { Icon, type IconName } from '@/components/icons/Icon';
 import { Avatar } from '@/components/primitives/Avatar';
 import { Btn, EmptyCard, TextButton } from '@/components/primitives/Controls';
@@ -27,10 +28,24 @@ export function Composer() {
   const you = me(data);
   /* same gutters as PostCard, so the composer and the first post line up */
   const narrow = vw < 560;
-  const left = 280 - ui.draft.length;
+
+  /* The text is local on purpose. It used to live in the shared ui, which
+     meant every keystroke re-rendered everything reading that context —
+     every post on screen, with its photos. On a phone that is the whole
+     feed rebuilt per character. */
+  const [draft, setDraft] = useState('');
+  /* `posting` flips exactly when a post is accepted, so it is the signal to
+     clear. Clearing on click instead would lose the text when publish is
+     refused, or empty the box while the "who are you?" sheet is still up
+     holding the queued post. */
+  useEffect(() => {
+    if (ui.posting) setDraft('');
+  }, [ui.posting]);
+
+  const left = 280 - draft.length;
   const club = clubById(data, data.postTo || undefined);
   const members = clubMembers(data, data.postTo);
-  const can = !!club && (ui.draft.trim().length > 0 || ui.attachments.length > 0) && left >= 0;
+  const can = !!club && (draft.trim().length > 0 || ui.attachments.length > 0) && left >= 0;
   const live = can || ui.posting;
 
   /* Since 0007 the feed below this reads fine without an account, so this is
@@ -302,8 +317,8 @@ export function Composer() {
 
         <textarea
           ref={composerRef}
-          value={ui.draft}
-          onChange={(e) => actions.setUi({ draft: e.target.value })}
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
           rows={2}
           placeholder="share what your club got up to"
           style={{
@@ -421,7 +436,7 @@ export function Composer() {
             )}
             <button
               type="button"
-              onClick={actions.publish}
+              onClick={() => actions.publish(draft)}
               disabled={!can || ui.posting}
               style={{
                 position: 'relative',

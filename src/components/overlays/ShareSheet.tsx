@@ -1,6 +1,7 @@
 import { Avatar } from '@/components/primitives/Avatar';
 import { plural, since } from '@/lib/format';
 import { Hover } from '@/lib/hover';
+import { postLink } from '@/lib/route';
 import { clubById, personById, threadTitleId, useFranker } from '@/state/store';
 import { C, EASE, T } from '@/styles/theme';
 
@@ -159,10 +160,7 @@ export function ShareSheet() {
             as="button"
             type="button"
             onClick={() => {
-              if (post) {
-                const link = `${location.origin}${location.pathname}#post-${post.id}`;
-                navigator.clipboard?.writeText(link).catch(() => undefined);
-              }
+              if (post) navigator.clipboard?.writeText(postLink(post.id)).catch(() => undefined);
               actions.closeShare();
               actions.flash('link copied');
             }}

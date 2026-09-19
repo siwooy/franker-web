@@ -33,6 +33,7 @@ import {
 import { backend, type ImportSummary, type SignUpInput } from '@/lib/backend';
 import { deleteFile, putFile } from '@/lib/files';
 import { handleFor, handleOf, joinedStamp, uid } from '@/lib/format';
+import { pathOf, routeOf } from '@/lib/route';
 
 export interface FrankerProps {
   showRightRail?: boolean;
@@ -53,7 +54,8 @@ export interface UiState {
   /** the server has not answered yet — the feed scribbles itself in */
   booting: boolean;
 
-  draft: string;
+  /* the composer's text is deliberately NOT here: it lives in the Composer,
+     because a keystroke in the shared ui re-renders every post on screen */
   contributors: ID[];
   attachments: PostItem[];
   posting: boolean;
@@ -98,7 +100,7 @@ const initialUi: UiState = {
   profileTab: 'posts',
   tab: 'for you',
   booting: backend.mode === 'server',
-  draft: '',
+
   contributors: [],
   attachments: [],
   posting: false,
@@ -254,7 +256,7 @@ export interface FrankerActions {
   updateAttachment: (id: ID, patch: Partial<PostItem>) => void;
   removeAttachment: (id: ID) => void;
   toggleContributor: (id: ID) => void;
-  publish: () => void;
+  publish: (text: string) => void;
 
   toggleLike: (postId: ID) => void;
   toggleBoost: (postId: ID) => void;
@@ -354,6 +356,8 @@ export function FrankerProvider({
   const [ui, setUi_] = useState<UiState>(() => ({ ...initialUi, tab: defaultTab, screen: defaultScreen }));
 
   const dataRef = useRef(data);
+  /* true once the first path has been read, so the writer never pushes before it */
+  const routedRef = useRef(false);
   dataRef.current = data;
   const uiRef = useRef(ui);
   uiRef.current = ui;
@@ -408,6 +412,52 @@ export function FrankerProvider({
       off();
     };
   }, []);
+
+  /* ---------- the url is the screen ----------
+     Reloading, bookmarking or sharing a link should land where you were, not
+     on the feed. One effect writes the path when the screen moves, one reads
+     it on arrival and on back/forward. Neither can drive the other into a
+     loop: the write compares against the path already showing, and the read
+     only ever runs from a popstate or the first paint. */
+
+  /* Arrival.
+     `/@mira` and `/club/<id>` can only be resolved once there are people and
+     clubs to look in, so this waits for data rather than for `booting` — in
+     local mode booting is false from the first render, and resolving then
+     threw every profile link back to the feed. It retries on each new Data
+     until either the path resolves or the backend has answered and it is
+     simply not a path we own. */
+  useEffect(() => {
+    if (routedRef.current) return;
+    const next = routeOf(location.pathname, data);
+    if (next) {
+      routedRef.current = true;
+      setUi_((s) => ({ ...s, ...next }));
+      return;
+    }
+    if (!bootedRef.current) return; // nothing loaded yet — try again with the next Data
+    routedRef.current = true;
+    /* replaced, not pushed: back should leave the app, not bounce between the
+       path somebody arrived on and the feed it fell back to */
+    if (location.pathname !== '/') history.replaceState(null, '', '/');
+  }, [data]);
+
+  /* the back and forward buttons */
+  useEffect(() => {
+    const onPop = () => {
+      const next = routeOf(location.pathname, dataRef.current);
+      setUi_((s) => ({ ...s, ...(next || { screen: 'feed' as const }) }));
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+
+  /* departure */
+  useEffect(() => {
+    if (ui.booting || !routedRef.current) return;
+    const want = pathOf(ui, data);
+    if (want !== location.pathname) history.pushState(null, '', want);
+  }, [ui.screen, ui.openPost, ui.profileOf, ui.profileKind, ui.booting, data]);
 
   /* every change is written back, coalesced so typing doesn't hammer localStorage */
   useEffect(() => {
@@ -774,10 +824,10 @@ export function FrankerProvider({
             : [...s.contributors, id],
         })),
 
-      publish: () => {
+      publish: (raw: string) => {
         const s = uiRef.current;
         const d = dataRef.current;
-        const text = s.draft.trim();
+        const text = raw.trim();
         const clubId = d.postTo;
         const who = meNow();
         if ((!text && !s.attachments.length) || text.length > 280 || !clubId || !who) return;
@@ -795,7 +845,7 @@ export function FrankerProvider({
         window.clearTimeout(timers.current.post);
         window.clearTimeout(timers.current.land);
         window.clearTimeout(timers.current.drop);
-        setUi({ draft: '', attachments: [], contributors: [], posting: true });
+        setUi({ attachments: [], contributors: [], posting: true });
         /* the server can have it now; the feed shows it once the plane has left */
         inFlightRef.current.add(post.id);
         remote(backend.write.publish(post));

@@ -21,8 +21,10 @@ export function PhoneTopBar() {
         alignItems: 'center',
         gap: 12,
         padding: '11px 16px',
-        background: 'rgba(233,233,233,.94)',
-        backdropFilter: 'blur(8px)',
+        /* flat, not blurred: these bars only ever render on a phone, the veil
+           was 94% opaque anyway, and a backdrop-filter on a bar that is pinned
+           over a scrolling list is re-blurred every frame */
+        background: C.page,
         borderBottom: `1px solid ${C.hairline}`,
       }}
     >
@@ -80,8 +82,7 @@ export function PhoneTabBar() {
         height: 58,
         display: 'flex',
         alignItems: 'center',
-        background: 'rgba(233,233,233,.94)',
-        backdropFilter: 'blur(10px)',
+        background: C.page,
         borderTop: `1px solid ${C.hairline}`,
       }}
     >

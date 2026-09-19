@@ -6,7 +6,13 @@ import { C, EASE, T } from '@/styles/theme';
 
 /** sticky inside the middle column — the only place blur is allowed */
 export function ScreenHeader() {
-  const { data, ui, actions } = useFranker();
+  const { data, ui, actions, vw } = useFranker();
+  /* The veil is 92% opaque, so the blur behind it contributes almost nothing
+     to look at — but it makes this sticky bar a compositor layer that has to
+     re-blur its backdrop on every frame of every scroll. On a phone, where
+     the top bar and the tab bar were doing the same thing, that was three of
+     them. Desktop keeps it; phones get the flat veil and a smooth scroll. */
+  const phone = vw < 720;
   const { title, sub } = headerCopy(data, ui);
   const isFeed = ui.screen === 'feed';
   const showBack =
@@ -19,8 +25,8 @@ export function ScreenHeader() {
         position: 'sticky',
         top: 0,
         zIndex: 30,
-        background: C.headerVeil,
-        backdropFilter: 'blur(8px)',
+        background: phone ? C.page : C.headerVeil,
+        ...(phone ? {} : { backdropFilter: 'blur(8px)' }),
         borderBottom: `1px solid ${C.hairline}`,
       }}
     >
