@@ -41,13 +41,16 @@ function Franker() {
   const { data, ui, props, actions, vw } = useFranker();
   const screen = ui.screen;
 
-  /* a copied post link opens that post — once whatever holds the posts has answered */
+  /* Links copied before posts had their own path are `…/#post-<id>`. The store
+     routes `/post/<id>` now, so this only has to catch the old shape, send it
+     to the same place and drop the hash — links already in somebody's messages
+     keep working. */
   useEffect(() => {
     if (ui.booting) return;
     const match = /^#post-(.+)$/.exec(location.hash);
     if (!match) return;
     if (data.posts.some((p) => p.id === match[1])) actions.openPost(match[1]);
-    history.replaceState(null, '', location.pathname + location.search);
+    else history.replaceState(null, '', '/');
     // once, after boot
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ui.booting]);

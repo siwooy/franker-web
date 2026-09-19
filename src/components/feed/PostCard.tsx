@@ -6,6 +6,7 @@ import { downloadFile } from '@/lib/files';
 import { bytes, fileKind, n, names, safeHref, since, stamp } from '@/lib/format';
 import { Hover } from '@/lib/hover';
 import { clubById, me, personById, useFranker } from '@/state/store';
+import { postLink } from '@/lib/route';
 import { C, EASE, T } from '@/styles/theme';
 import { KindBadge, PhotoFill, VideoStage } from './Media';
 
@@ -68,8 +69,7 @@ export function PostCard({ post: p }: { post: Post }) {
   );
 
   const copyLink = () => {
-    const link = `${location.origin}${location.pathname}#post-${p.id}`;
-    navigator.clipboard?.writeText(link).catch(() => undefined);
+    navigator.clipboard?.writeText(postLink(p.id)).catch(() => undefined);
     actions.setUi({ postMenu: null });
     actions.flash('link copied');
   };

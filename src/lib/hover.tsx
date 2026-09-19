@@ -7,9 +7,22 @@ import {
   type ReactNode,
 } from 'react';
 
+/**
+ * Whether this device has a pointer that can hover at all.
+ *
+ * A touch screen fires mouseenter on tap and never fires mouseleave, so every
+ * hover style stuck on until you tapped something else — and each tap cost a
+ * render nobody asked for. Read once: a phone does not grow a mouse.
+ */
+const CAN_HOVER =
+  typeof window === 'undefined' || !window.matchMedia
+    ? true
+    : window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+
 /** pointer-over flag plus the two handlers that drive it */
 export function useHover() {
   const [hover, setHover] = useState(false);
+  if (!CAN_HOVER) return { hover: false, bind: {} as Record<string, never> };
   return {
     hover,
     bind: {
