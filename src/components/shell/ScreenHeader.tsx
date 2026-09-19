@@ -30,7 +30,7 @@ export function ScreenHeader() {
         borderBottom: `1px solid ${C.hairline}`,
       }}
     >
-      <div style={{ padding: '18px 22px 14px', display: 'flex', alignItems: 'center', gap: 12 }}>
+      <div style={{ padding: phone ? '11px 13px 9px' : '18px 22px 14px', display: 'flex', alignItems: 'center', gap: phone ? 9 : 12 }}>
         {showBack && (
           <Hover
             as="button"
@@ -55,8 +55,8 @@ export function ScreenHeader() {
           </Hover>
         )}
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontSize: 26, fontWeight: 800 }}>{title}</div>
-          {!!sub && <div style={{ fontSize: 14, color: C.quietText, marginTop: 1 }}>{sub}</div>}
+          <div style={{ fontSize: phone ? 21 : 26, fontWeight: 800 }}>{title}</div>
+          {!!sub && <div style={{ fontSize: phone ? 13 : 14, color: C.quietText, marginTop: 1 }}>{sub}</div>}
         </div>
       </div>
 

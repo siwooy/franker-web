@@ -25,16 +25,19 @@ export function PostCard({ post: p }: { post: Post }) {
      of a 390px screen before a word of the post appeared. The type stays at the
      system's sizes; the chrome around it gives way instead. */
   const narrow = vw < 560;
-  const pad = narrow ? 14 : 22;
-  const av = narrow ? 40 : 46;
-  const colGap = narrow ? 11 : 14;
+  const pad = narrow ? 12 : 22;
+  const av = narrow ? 34 : 46;
+  const colGap = narrow ? 9 : 14;
+  /* a phone gets one size down on the two big text runs, so more of the post
+     is on screen at once. the action row keeps its 44px targets regardless. */
+  const bodyText = narrow ? 16 : 17;
   const counts = props.showEngagementCounts !== false;
   const club = clubById(data, p.clubId);
   const clubName = club?.name || 'a club';
   const follows = data.follows.includes(p.clubId);
   const people = p.personIds.map((id) => personById(data, id)).filter(Boolean);
   const mediaCount = p.items.filter((x) => x.kind === 'photo' || x.kind === 'video').length;
-  const mediaHeight = mediaCount > 1 ? 190 : 240;
+  const mediaHeight = narrow ? (mediaCount > 1 ? 160 : 205) : mediaCount > 1 ? 190 : 240;
   const my = data.meId || '';
   const liked = p.likes.includes(my);
   const boosted = p.boosts.includes(my);
@@ -93,7 +96,7 @@ export function PostCard({ post: p }: { post: Post }) {
         display: 'grid',
         gridTemplateColumns: detail ? '1fr' : `${av}px 1fr`,
         gap: colGap,
-        padding: `${narrow ? 16 : 22}px ${pad}px`,
+        padding: `${narrow ? 13 : 22}px ${pad}px`,
         borderBottom: `1px solid ${C.hairline}`,
         overflow: 'hidden',
         cursor: detail ? 'default' : 'pointer',
@@ -155,7 +158,7 @@ export function PostCard({ post: p }: { post: Post }) {
                   background: 'none',
                   padding: 0,
                   fontFamily: 'inherit',
-                  fontSize: 17,
+                  fontSize: bodyText,
                   fontWeight: 800,
                   color: C.ink,
                   cursor: 'pointer',
@@ -418,7 +421,7 @@ export function PostCard({ post: p }: { post: Post }) {
         {!!p.text && (
           <div
             style={{
-              fontSize: detail ? 19 : 17,
+              fontSize: detail ? 19 : bodyText,
               lineHeight: 1.5,
               textWrap: 'pretty',
               whiteSpace: 'pre-wrap',

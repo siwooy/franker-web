@@ -6,7 +6,8 @@ import type { ItemKind, PostItem } from '@/data/types';
 import { pickFiles, putFile } from '@/lib/files';
 import { bytes, fileKind, logStamp, names, safeHref, uid } from '@/lib/format';
 import { Hover } from '@/lib/hover';
-import { clubById, clubMembers, me, personById, useFranker } from '@/state/store';
+import { isMemberOf } from '@/lib/derive';
+import { clubMembers, me, personById, useFranker } from '@/state/store';
 import { C, EASE, T } from '@/styles/theme';
 import { PhotoFill, VideoPoster } from './Media';
 import { SketchPad } from './SketchPad';
@@ -43,8 +44,17 @@ export function Composer() {
   }, [ui.posting]);
 
   const left = 280 - draft.length;
-  const club = clubById(data, data.postTo || undefined);
-  const members = clubMembers(data, data.postTo);
+
+  /* Only clubs you are in. The menu used to list `data.clubs` — every club in
+     the school — under a label reading "your clubs", so you could aim a post
+     at a club you had never joined, write it, and watch the server refuse the
+     insert after the fact. `posts_insert` has always required
+     is_club_member(club_id); this is the picker catching up with it. */
+  const mine = data.clubs.filter((c) => isMemberOf(data, c.id));
+  /* postTo can still be pointing at a club you have since left, or one that
+     was picked before this rule existed */
+  const club = mine.find((c) => c.id === data.postTo);
+  const members = clubMembers(data, club?.id || null);
   const can = !!club && (draft.trim().length > 0 || ui.attachments.length > 0) && left >= 0;
   const live = can || ui.posting;
 
@@ -67,6 +77,17 @@ export function Composer() {
         title="make a club first"
         note="franker leads with the club, not the person. create one and the composer opens up."
         action={<Btn onClick={() => actions.go('clubs')}>new club</Btn>}
+      />
+    );
+  }
+
+  /* clubs exist, none of them yours — an empty picker would be a dead end */
+  if (!mine.length) {
+    return (
+      <EmptyCard
+        title="you post to a club, and you're not in one yet"
+        note="ask to join one from its page, or start your own. posts belong to a club, never to a person on their own."
+        action={<Btn onClick={() => actions.go('explore')}>find a club</Btn>}
       />
     );
   }
@@ -120,16 +141,16 @@ export function Composer() {
     <section
       style={{
         display: 'grid',
-        gridTemplateColumns: narrow ? '40px 1fr' : '44px 1fr',
-        gap: narrow ? 11 : 14,
-        padding: `${narrow ? 16 : 22}px ${narrow ? 14 : 22}px`,
+        gridTemplateColumns: narrow ? '34px 1fr' : '44px 1fr',
+        gap: narrow ? 9 : 14,
+        padding: `${narrow ? 13 : 22}px ${narrow ? 12 : 22}px`,
         borderBottom: `1px solid ${C.hairline}`,
       }}
     >
       <Avatar
         name={you?.name || 'you'}
         fileId={you?.avatarId}
-        size={narrow ? 40 : 44}
+        size={narrow ? 34 : 44}
         radius="15px 11px 14px 12px"
         bg={C.ink}
         onClick={actions.openMe}
@@ -179,7 +200,7 @@ export function Composer() {
             {ui.clubMenu && (
               <Menu style={{ top: 'calc(100% + 7px)', minWidth: 230, borderRadius: '16px 11px 15px 12px' }}>
                 <MenuLabel>your clubs</MenuLabel>
-                {data.clubs.map((c) => {
+                {mine.map((c) => {
                   const on = data.postTo === c.id;
                   return (
                     <Hover
