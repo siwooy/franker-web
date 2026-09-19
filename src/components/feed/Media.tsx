@@ -11,17 +11,12 @@ import { C, EASE, T } from '@/styles/theme';
 const TRACK = 'M0 7 C50 5.6, 100 8.3, 150 6.9 C200 5.6, 250 8.2, 300 7 C333 6.2, 366 7.9, 400 7';
 
 /**
- * The marker scribble behind every media box.
- *
- * While the file loads it breathes rather than redrawing itself. The draw-in
- * animated stroke-dashoffset along the whole path, which the browser has to
- * re-rasterise every frame on the main thread; opacity is composited, so this
- * is free and — the reason it changed — it is the same on every device.
- * Turning it off on phones left them with a frozen scribble, which read as
- * broken rather than as loading.
+ * The marker scribble behind every media box — it draws itself in while the
+ * file loads. This is the handoff's signature loading state and it stays on
+ * every device; the only thing that turns it off is somebody asking their
+ * system for less motion.
  */
 export function ScribbleFill({ loading = false, opacity = 0.55 }: { loading?: boolean; opacity?: number }) {
-  const breathe = loading && !REDUCED_MOTION;
   return (
     <svg
       viewBox="0 0 200 108"
@@ -29,6 +24,7 @@ export function ScribbleFill({ loading = false, opacity = 0.55 }: { loading?: bo
       style={{ position: 'absolute', left: 0, top: 0, width: '100%', height: '100%' }}
     >
       <path
+        pathLength={100}
         d={MEDIA_SCRIBBLE}
         fill="none"
         stroke={C.quiet}
@@ -36,8 +32,12 @@ export function ScribbleFill({ loading = false, opacity = 0.55 }: { loading?: bo
         strokeLinecap="round"
         strokeLinejoin="round"
         vectorEffect="non-scaling-stroke"
-        opacity={breathe ? undefined : opacity}
-        style={breathe ? { animation: 'frankerScribblePulse 1.8s ease-in-out infinite' } : undefined}
+        opacity={opacity}
+        style={
+          loading && !REDUCED_MOTION
+            ? { strokeDasharray: '100 100', animation: 'frankerScribbleDraw 2.8s linear infinite both' }
+            : undefined
+        }
       />
     </svg>
   );
