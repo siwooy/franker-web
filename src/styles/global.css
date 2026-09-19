@@ -19,6 +19,20 @@ body {
   min-height: 100vh;
 }
 
+/* The app shell is a fixed frame: the window never scrolls, the columns inside
+   it do. The height has to be stable to match.
+
+   It was 100dvh. dvh is the *dynamic* viewport height, which on a phone
+   changes continuously as the address bar slides away and back during a
+   scroll — so the whole shell, and everything laid out inside it, was being
+   resized on scroll frames. svh is the small viewport height: the value with
+   the browser chrome showing, which never moves. The duplicate property is the
+   fallback for anything that does not know svh. */
+.franker-shell {
+  height: 100vh;
+  height: 100svh;
+}
+
 a {
   color: var(--text-strong);
   text-decoration: none;
