@@ -86,7 +86,23 @@ function Franker() {
         justifyContent: 'center',
       }}
     >
-      <div style={{ display: 'flex', width: 'fit-content', maxWidth: '100%', height: '100%' }}>
+      {/* fit-content is what centres the three columns on a desktop: the row is
+          as wide as nav + feed + rail and no wider. On a phone it was actively
+          harmful. There is one column, `main` is width:100% with minWidth:0, and
+          100% of a fit-content parent resolves against the children's own
+          intrinsic width — so the skeleton, which is two empty boxes and a
+          stretched svg with no intrinsic width at all, collapsed the column to a
+          narrow strip. Then the posts arrived carrying text, fit-content grew to
+          fit them, and the whole page lurched sideways. A phone gets the full
+          width it already has. */}
+      <div
+        style={{
+          display: 'flex',
+          width: phone ? '100%' : 'fit-content',
+          maxWidth: '100%',
+          height: '100%',
+        }}
+      >
         {!phone && <NavRail compact={compact} gap={vw < 900 ? 18 : 30} />}
 
         <main
