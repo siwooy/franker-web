@@ -619,8 +619,12 @@ const actionBtn = {
   fontWeight: 700,
   padding: '7px 10px',
   /* reply, boost, like and share are the most-tapped controls in the app and
-     were 32px tall. The system's floor is 44. */
+     were 32px tall. The system's floor is 44 — and it is a floor in both
+     directions: at 17px of icon plus 20px of padding these measured 37 wide
+     on the live page, which is a thumb-sized miss on the axis nobody checked. */
   minHeight: 44,
+  minWidth: 44,
+  justifyContent: 'center',
   cursor: 'pointer',
   transition: T,
 } as const;

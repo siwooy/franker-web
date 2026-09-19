@@ -33,7 +33,10 @@ export function RightRail() {
           gap: 10,
           border: `1.5px solid ${C.quiet}`,
           borderRadius: '15px 11px 14px 12px',
-          padding: '11px 14px',
+          /* the vertical padding moved onto the input itself — the wrapper is a
+             div, so the only thing that actually took a click was the 23px-tall
+             field inside it */
+          padding: '0 14px',
           background: C.tint1,
           transition: T,
           flex: 'none',
@@ -52,6 +55,8 @@ export function RightRail() {
             background: 'none',
             fontSize: 15,
             width: '100%',
+            /* the system's floor, on the control that actually receives the tap */
+            minHeight: 44,
             color: C.ink,
           }}
         />
