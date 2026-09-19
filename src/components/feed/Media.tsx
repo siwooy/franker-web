@@ -3,15 +3,25 @@ import { Icon } from '@/components/icons/Icon';
 import { MEDIA_SCRIBBLE } from '@/components/primitives/Scribble';
 import type { ID } from '@/data/types';
 import { useFileUrl } from '@/lib/files';
-import { clock, url } from '@/lib/format';
+import { clock } from '@/lib/format';
 import { Hover } from '@/lib/hover';
-import { richMotion } from '@/lib/motion';
+import { REDUCED_MOTION } from '@/lib/motion';
 import { C, EASE, T } from '@/styles/theme';
 
 const TRACK = 'M0 7 C50 5.6, 100 8.3, 150 6.9 C200 5.6, 250 8.2, 300 7 C333 6.2, 366 7.9, 400 7';
 
-/** the marker scribble behind every media box — it draws itself in while the file loads */
+/**
+ * The marker scribble behind every media box.
+ *
+ * While the file loads it breathes rather than redrawing itself. The draw-in
+ * animated stroke-dashoffset along the whole path, which the browser has to
+ * re-rasterise every frame on the main thread; opacity is composited, so this
+ * is free and — the reason it changed — it is the same on every device.
+ * Turning it off on phones left them with a frozen scribble, which read as
+ * broken rather than as loading.
+ */
 export function ScribbleFill({ loading = false, opacity = 0.55 }: { loading?: boolean; opacity?: number }) {
+  const breathe = loading && !REDUCED_MOTION;
   return (
     <svg
       viewBox="0 0 200 108"
@@ -19,7 +29,6 @@ export function ScribbleFill({ loading = false, opacity = 0.55 }: { loading?: bo
       style={{ position: 'absolute', left: 0, top: 0, width: '100%', height: '100%' }}
     >
       <path
-        pathLength={100}
         d={MEDIA_SCRIBBLE}
         fill="none"
         stroke={C.quiet}
@@ -27,36 +36,43 @@ export function ScribbleFill({ loading = false, opacity = 0.55 }: { loading?: bo
         strokeLinecap="round"
         strokeLinejoin="round"
         vectorEffect="non-scaling-stroke"
-        opacity={opacity}
-        style={
-          loading && richMotion()
-            ? { strokeDasharray: '100 100', animation: 'frankerScribbleDraw 2.8s linear infinite both' }
-            : undefined
-        }
+        opacity={breathe ? undefined : opacity}
+        style={breathe ? { animation: 'frankerScribblePulse 1.8s ease-in-out infinite' } : undefined}
       />
     </svg>
   );
 }
 
-/** a stored photo, cropped to fill its box */
+/**
+ * A stored photo, cropped to fill its box.
+ *
+ * An <img>, not a background-image. A background cannot be lazy-loaded and
+ * cannot be decoded off the main thread, so every photo in the feed — straight
+ * off somebody's camera, several thousand pixels wide — was fetched and
+ * decoded at full size the moment it was in the DOM, whether or not it was
+ * anywhere near the screen. `object-fit: cover` crops identically to
+ * `background-size: cover`, so this looks the same and costs a fraction.
+ */
 export function PhotoFill({ fileId, label }: { fileId?: ID; label?: string }) {
   const src = useFileUrl(fileId);
   return (
     <>
       <ScribbleFill loading={!!fileId && !src} />
       {src && (
-        <div
-          role="img"
-          aria-label={label}
+        <img
+          src={src}
+          alt={label || ''}
+          loading="lazy"
+          decoding="async"
+          draggable={false}
           style={{
             position: 'absolute',
             left: 0,
             top: 0,
             width: '100%',
             height: '100%',
-            backgroundImage: url(src),
-            backgroundSize: 'cover',
-            backgroundPosition: 'center',
+            objectFit: 'cover',
+            objectPosition: 'center',
           }}
         />
       )}

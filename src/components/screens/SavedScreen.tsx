@@ -1,7 +1,6 @@
 import { PostCard } from '@/components/feed/PostCard';
 import { Btn, EmptyCard } from '@/components/primitives/Controls';
 import { savedPosts, useFranker } from '@/state/store';
-import { C } from '@/styles/theme';
 
 /** the posts you bookmarked — x's bookmarks, kept private to you */
 export function SavedScreen() {
@@ -25,9 +24,7 @@ export function SavedScreen() {
       {posts.map((p) => (
         <PostCard key={p.id} post={p} />
       ))}
-      <div style={{ padding: '26px 22px 60px', textAlign: 'center', fontSize: 13, fontWeight: 700, color: C.quietText }}>
-        that's everything you saved
-      </div>
+      <div style={{ height: 40 }} />
     </div>
   );
 }

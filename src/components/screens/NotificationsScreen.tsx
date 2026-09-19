@@ -152,9 +152,7 @@ export function NotificationsScreen() {
           </Hover>
         );
       })}
-      <div style={{ padding: '26px 22px 60px', textAlign: 'center', fontSize: 13, fontWeight: 700, color: C.quietText }}>
-        that's everything
-      </div>
+      <div style={{ height: 40 }} />
     </div>
   );
 }

@@ -58,16 +58,33 @@ export function Composer() {
   const can = !!club && (draft.trim().length > 0 || ui.attachments.length > 0) && left >= 0;
   const live = can || ui.posting;
 
-  /* Since 0007 the feed below this reads fine without an account, so this is
-     no longer an apology for an empty screen — it is the one thing a visitor
-     cannot do, in the place they would try to do it. */
+  /* A visitor gets one quiet line, not a plate.
+     This used to be a full dashed EmptyCard, which made sense when the feed
+     under it was empty and the card was the only thing on screen. Since 0007
+     there are real posts below, and a big dashed box shouting at the top of
+     them is just something to scroll past. One line, one button, a hairline,
+     and the feed starts. */
   if (mode === 'server' && !data.meId) {
     return (
-      <EmptyCard
-        title="you're looking around"
-        note="reading is open to anyone. make an account when you want to post, reply, or join a club."
-        action={<Btn onClick={actions.openMe}>say who you are</Btn>}
-      />
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 12,
+          flexWrap: 'wrap',
+          padding: `${narrow ? 10 : 13}px ${narrow ? 12 : 22}px`,
+          borderBottom: `1px solid ${C.hairline}`,
+        }}
+      >
+        <span style={{ fontSize: 13.5, color: C.quietText, minWidth: 0 }}>
+          you're looking around — anyone can read
+        </span>
+        {/* still 44 tall: the bar around it gets slimmer, the tap target does not */}
+        <Btn size="sm" variant="secondary" onClick={actions.openMe} style={{ minHeight: 44 }}>
+          sign in to post
+        </Btn>
+      </div>
     );
   }
 
