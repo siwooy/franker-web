@@ -91,24 +91,7 @@ svg {
   display: block;
 }
 
-/* ---- scribble skeleton: breathes, rather than redrawing itself ----
-   The draw-in below animates stroke-dashoffset, which is not a composited
-   property: the whole sixteen-segment path is re-rasterised every frame, on
-   the main thread, while the feed shows two of them. Opacity is composited,
-   so this costs the GPU a fade and the main thread nothing — and it looks the
-   same on every device, which the old one did not once phones had to sit it
-   out and got a frozen scribble instead. */
-@keyframes frankerScribblePulse {
-  0%,
-  100% {
-    opacity: 0.22;
-  }
-  50% {
-    opacity: 0.55;
-  }
-}
-
-/* ---- kept for the post-flight set piece, which draws a single short stroke ---- */
+/* ---- scribble skeleton: draws in, holds, gets swiped away from the start ---- */
 @keyframes frankerScribbleDraw {
   0% {
     stroke-dashoffset: 100;
