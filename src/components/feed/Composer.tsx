@@ -64,12 +64,12 @@ export function Composer() {
      there are real posts below, and a big dashed box shouting at the top of
      them is just something to scroll past. One line, one button, a hairline,
      and the feed starts. */
+  /* space-between plus flex-wrap dropped the button onto a second row hanging
+     off the left edge at phone width — a wrap, not a layout. On a phone it
+     stacks deliberately and the button goes full width; from tablet up it is
+     the one row it was meant to be. */
   if (mode === 'server' && !data.meId) {
     return (
-      {/* space-between plus flex-wrap dropped the button onto a second row
-          hanging off the left edge at phone width — a wrap, not a layout. On a
-          phone it stacks deliberately and the button goes full width; from
-          tablet up it is the one row it was meant to be. */}
       <div
         style={{
           display: 'flex',
