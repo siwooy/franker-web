@@ -75,8 +75,8 @@ function Franker() {
 
   return (
     <div
+      className="franker-shell"
       style={{
-        height: '100dvh',
         overflow: 'hidden',
         background: C.page,
         fontFamily: FONT,

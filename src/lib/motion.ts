@@ -22,8 +22,20 @@ function ask(query: string, fallback: boolean): boolean {
 /** somebody has asked the system for less movement */
 export const REDUCED_MOTION = ask('(prefers-reduced-motion: reduce)', false);
 
-/** a pointer that can hover is a good enough proxy for "not a phone" */
+/** a pointer that can hover, which a phone does not have */
 const FINE_POINTER = ask('(hover: hover) and (pointer: fine)', true);
 
-/** run the costly per-frame decoration? */
-export const RICH_MOTION = FINE_POINTER && !REDUCED_MOTION;
+/**
+ * Run the costly per-frame decoration?
+ *
+ * Width is checked as well as the pointer, and checked live rather than once,
+ * for two reasons. A narrow window has no room to spare for a flourish either
+ * way. And device emulation in devtools keeps reporting the desktop's
+ * `hover: hover` and `pointer: fine`, so a pointer test alone silently does
+ * nothing in the place people most often look at a phone layout.
+ */
+export function richMotion(): boolean {
+  if (REDUCED_MOTION) return false;
+  if (typeof window === 'undefined') return true;
+  return window.innerWidth >= 720 && FINE_POINTER;
+}
