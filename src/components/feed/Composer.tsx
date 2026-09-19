@@ -66,14 +66,18 @@ export function Composer() {
      and the feed starts. */
   if (mode === 'server' && !data.meId) {
     return (
+      {/* space-between plus flex-wrap dropped the button onto a second row
+          hanging off the left edge at phone width — a wrap, not a layout. On a
+          phone it stacks deliberately and the button goes full width; from
+          tablet up it is the one row it was meant to be. */}
       <div
         style={{
           display: 'flex',
-          alignItems: 'center',
+          alignItems: narrow ? 'stretch' : 'center',
+          flexDirection: narrow ? 'column' : 'row',
           justifyContent: 'space-between',
-          gap: 12,
-          flexWrap: 'wrap',
-          padding: `${narrow ? 10 : 13}px ${narrow ? 12 : 22}px`,
+          gap: narrow ? 9 : 12,
+          padding: `${narrow ? 12 : 13}px ${narrow ? 12 : 22}px`,
           borderBottom: `1px solid ${C.hairline}`,
         }}
       >
