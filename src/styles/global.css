@@ -274,3 +274,25 @@ svg {
     transform: scale(1) rotate(0deg);
   }
 }
+
+/* ---- the browser's own fill, announced ----
+   Chrome puts a saved email and password into this form the moment it opens
+   and fires no event anybody can listen to, so react's copy of the fields
+   stays empty while the fields visibly hold a login — and the button on top
+   of them sits disabled. An animation is the one notification that does
+   arrive: hang a named one off the autofill state and its animationstart is
+   the signal. It animates nothing; it only has to start. */
+@keyframes frankerAutofilled {
+  from {
+    background-position: 0 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+
+input:-webkit-autofill,
+input:autofill {
+  animation-name: frankerAutofilled;
+  animation-duration: 1ms;
+}
