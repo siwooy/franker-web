@@ -80,6 +80,7 @@ recoverable by running the whole set again.
 | `0007_public_reading.sql` | lets `anon` **read** the school's tables, so looking around works without an account |
 | `0008_group_chats.sql` | a third kind of thread — any number of people, named by whoever started it |
 | `0009_thread_participants_fix.sql` | **required** — without it no dm, room or group can be opened at all |
+| `0010_banners.sql` | a banner a profile or a club chose — a picture, or one of the drawings |
 
 Either paste each file into the SQL editor in order, or from a checkout:
 

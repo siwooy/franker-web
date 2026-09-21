@@ -5,9 +5,9 @@ import { PostCard } from '@/components/feed/PostCard';
 import { Avatar } from '@/components/primitives/Avatar';
 import { Btn, EmptyCard, Field, FormCard, Label, TextButton } from '@/components/primitives/Controls';
 import { JoinButton } from '@/components/primitives/JoinButton';
-import { BANNER_SCRIBBLE } from '@/components/primitives/Scribble';
-import type { PostItem, ProfileTab } from '@/data/types';
-import { pendingInvitesOf, pendingRequestsOf } from '@/lib/derive';
+import { BANNER_PRESETS, Banner, BannerArt } from '@/components/primitives/Banner';
+import type { ID, PostItem, ProfileTab } from '@/data/types';
+import { isMemberOf, pendingInvitesOf, pendingRequestsOf } from '@/lib/derive';
 import { pickFiles, putFile } from '@/lib/files';
 import { bytes, fileKind, handleFor, names, plural, since } from '@/lib/format';
 import { Hover } from '@/lib/hover';
@@ -26,6 +26,7 @@ export function ProfileScreen() {
   const { data, ui, actions } = useFranker();
   const [editing, setEditing] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [bannerOpen, setBannerOpen] = useState(false);
 
   const isClub = ui.profileKind === 'club';
   const club = isClub ? clubById(data, ui.profileOf) : undefined;
@@ -93,29 +94,67 @@ export function ProfileScreen() {
     else if (isMe) actions.saveProfile({ avatarId });
   };
 
+  /* The banner. Yours to change on your own page, and a club's to change by
+     anyone in it — the same rule the avatar beside it already follows. */
+  const subject = club || person;
+  const canEditBanner = isClub ? !!club && isMemberOf(data, club.id) : isMe;
+  const saveBanner = (patch: { banner?: string; bannerId?: ID }) => {
+    if (isClub && club) actions.updateClub(club.id, patch);
+    else if (isMe) actions.saveProfile(patch);
+  };
+
   return (
     <div>
-      <div
-        style={{
-          height: 132,
-          position: 'relative',
-          overflow: 'hidden',
-          borderBottom: `1px solid ${C.hairline}`,
-        }}
-      >
-        <svg viewBox="0 0 200 60" preserveAspectRatio="none" style={{ width: '100%', height: '100%' }}>
-          <path
-            d={BANNER_SCRIBBLE}
-            fill="none"
-            stroke={C.quiet}
-            strokeWidth={13}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            vectorEffect="non-scaling-stroke"
-            opacity={0.45}
-          />
-        </svg>
+      <div style={{ position: 'relative' }}>
+        <Banner bannerId={subject?.bannerId} preset={subject?.banner} />
+        {canEditBanner && (
+          <Hover
+            as="button"
+            type="button"
+            onClick={() => setBannerOpen((v) => !v)}
+            aria-expanded={bannerOpen}
+            style={{
+              position: 'absolute',
+              right: 12,
+              top: 12,
+              display: 'flex',
+              alignItems: 'center',
+              gap: 8,
+              minHeight: 44,
+              padding: '10px 14px',
+              border: `1.5px solid ${C.quiet}`,
+              borderRadius: '13px 10px 12px 11px',
+              background: C.headerVeil,
+              color: C.ink,
+              fontFamily: 'inherit',
+              fontSize: 13,
+              fontWeight: 800,
+              cursor: 'pointer',
+              transition: T,
+            }}
+            hoverStyle={{ border: `1.5px solid ${C.ink}` }}
+          >
+            <Icon name="photo" size={16} stroke={2} />
+            banner
+          </Hover>
+        )}
       </div>
+
+      {canEditBanner && bannerOpen && (
+        <BannerPicker
+          current={subject?.banner}
+          hasPicture={!!subject?.bannerId}
+          onPreset={(key) => saveBanner({ banner: key, bannerId: undefined })}
+          onUpload={async () => {
+            const [file] = await pickFiles('image/*');
+            if (!file) return;
+            const bannerId = await putFile(file, 'avatar');
+            saveBanner({ bannerId });
+          }}
+          onClear={() => saveBanner({ bannerId: undefined })}
+          onDone={() => setBannerOpen(false)}
+        />
+      )}
 
       <div style={{ padding: '0 22px 18px' }}>
         <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
@@ -497,6 +536,79 @@ export function ProfileScreen() {
           <div style={{ padding: '26px 22px 60px' }} />
         </div>
       )}
+    </div>
+  );
+}
+
+/**
+ * Six drawings and a picture. The swatches are the real thing at a fifth of
+ * the size, so what you pick is what you get rather than a name for it.
+ */
+function BannerPicker({
+  current,
+  hasPicture,
+  onPreset,
+  onUpload,
+  onClear,
+  onDone,
+}: {
+  current?: string;
+  hasPicture: boolean;
+  onPreset: (key: string) => void;
+  onUpload: () => void;
+  onClear: () => void;
+  onDone: () => void;
+}) {
+  return (
+    <div
+      style={{
+        padding: '14px 22px 16px',
+        borderBottom: `1px solid ${C.hairline}`,
+        background: C.tint1,
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 12,
+      }}
+    >
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(104px, 1fr))', gap: 8 }}>
+        {BANNER_PRESETS.map((p) => {
+          const on = !hasPicture && (current || BANNER_PRESETS[0].key) === p.key;
+          return (
+            <Hover
+              key={p.key}
+              as="button"
+              type="button"
+              onClick={() => onPreset(p.key)}
+              aria-pressed={on}
+              title={p.label}
+              style={{
+                height: 54,
+                padding: 0,
+                overflow: 'hidden',
+                border: `1.5px solid ${on ? C.ink : C.quiet}`,
+                borderRadius: '13px 10px 12px 11px',
+                background: C.page,
+                cursor: 'pointer',
+                transition: T,
+              }}
+              hoverStyle={{ border: `1.5px solid ${C.ink}` }}
+            >
+              <BannerArt preset={p.key} />
+            </Hover>
+          );
+        })}
+      </div>
+
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+        <Btn size="sm" style={{ minHeight: 44 }} onClick={onUpload}>
+          <Icon name="photo" size={15} stroke={2} />
+          {hasPicture ? 'change picture' : 'upload a picture'}
+        </Btn>
+        {hasPicture && <TextButton onClick={onClear}>use a drawing instead</TextButton>}
+        <div style={{ marginLeft: 'auto' }}>
+          <TextButton onClick={onDone}>done</TextButton>
+        </div>
+      </div>
     </div>
   );
 }

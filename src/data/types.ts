@@ -38,6 +38,10 @@ export interface Person {
   bio: string;
   /** key into the file store */
   avatarId?: ID;
+  /** an uploaded banner picture; wins over the preset when both are set */
+  bannerId?: ID;
+  /** which of the drawings in components/primitives/Banner sits behind you */
+  banner?: string;
 }
 
 export interface Club {
@@ -46,6 +50,10 @@ export interface Club {
   /** "lab B, wednesdays" — where and when it meets */
   where: string;
   avatarId?: ID;
+  /** an uploaded banner picture; wins over the preset when both are set */
+  bannerId?: ID;
+  /** which of the drawings in components/primitives/Banner sits behind it */
+  banner?: string;
   memberIds: ID[];
   createdAt: number;
   /** who made it; on a server only they can delete it */

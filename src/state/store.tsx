@@ -652,6 +652,8 @@ export function FrankerProvider({
           joined: existing?.joined ?? joinedStamp(now),
           bio: patch.bio ?? existing?.bio ?? '',
           avatarId: 'avatarId' in patch ? patch.avatarId : existing?.avatarId,
+          bannerId: 'bannerId' in patch ? patch.bannerId : existing?.bannerId,
+          banner: 'banner' in patch ? patch.banner : existing?.banner,
         };
         patchData((prev) => ({
           meId: id,
