@@ -65,6 +65,8 @@ export interface ProfileRow {
   room: string;
   bio: string;
   avatar_path: string | null;
+  banner_path: string | null;
+  banner: string | null;
   created_at: string;
   notices_seen_at?: string | null;
 }
@@ -73,6 +75,8 @@ export interface ClubRow {
   name: string;
   where_when: string;
   avatar_path: string | null;
+  banner_path: string | null;
+  banner: string | null;
   created_by: string | null;
   created_at: string;
 }
@@ -250,6 +254,10 @@ function avatar(path: string | null): ID | undefined {
   return path ? fileRef(BUCKET.avatar, path) : undefined;
 }
 
+/* banners live in the avatars bucket: both are public, both are a picture of
+   somebody rather than something posted to a club */
+const banner = avatar;
+
 export function toPerson(r: ProfileRow): Person {
   return {
     id: r.id,
@@ -260,6 +268,8 @@ export function toPerson(r: ProfileRow): Person {
     joined: joinedStamp(ms(r.created_at) || Date.now()),
     bio: r.bio || '',
     avatarId: avatar(r.avatar_path),
+    bannerId: banner(r.banner_path),
+    banner: r.banner || undefined,
   };
 }
 
@@ -269,6 +279,8 @@ export function toClub(r: ClubRow, memberIds: ID[]): Club {
     name: r.name,
     where: r.where_when || '',
     avatarId: avatar(r.avatar_path),
+    bannerId: banner(r.banner_path),
+    banner: r.banner || undefined,
     memberIds,
     createdAt: ms(r.created_at),
     createdBy: r.created_by || undefined,

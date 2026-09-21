@@ -369,6 +369,8 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
       if (patch.room !== undefined) row.room = patch.room;
       if (patch.bio !== undefined) row.bio = patch.bio;
       if ('avatarId' in patch) row.avatar_path = storagePath(patch.avatarId);
+      if ('bannerId' in patch) row.banner_path = storagePath(patch.bannerId);
+      if ('banner' in patch) row.banner = patch.banner ?? null;
       if (Object.keys(row).length) await run('profile', sb.from('profiles').update(row).eq('id', id));
       void person;
     },
@@ -394,6 +396,8 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
       if (patch.name !== undefined) row.name = patch.name;
       if (patch.where !== undefined) row.where_when = patch.where;
       if ('avatarId' in patch) row.avatar_path = storagePath(patch.avatarId);
+      if ('bannerId' in patch) row.banner_path = storagePath(patch.bannerId);
+      if ('banner' in patch) row.banner = patch.banner ?? null;
       if (Object.keys(row).length) await run('club', sb.from('clubs').update(row).eq('id', id));
     },
     deleteClub: async (id) => run('club', sb.from('clubs').delete().eq('id', id)),
