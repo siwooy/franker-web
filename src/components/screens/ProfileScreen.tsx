@@ -138,23 +138,26 @@ export function ProfileScreen() {
             banner
           </Hover>
         )}
-      </div>
 
-      {canEditBanner && bannerOpen && (
-        <BannerPicker
-          current={subject?.banner}
-          hasPicture={!!subject?.bannerId}
-          onPreset={(key) => saveBanner({ banner: key, bannerId: undefined })}
-          onUpload={async () => {
-            const [file] = await pickFiles('image/*');
-            if (!file) return;
-            const bannerId = await putFile(file, 'avatar');
-            saveBanner({ bannerId });
-          }}
-          onClear={() => saveBanner({ bannerId: undefined })}
-          onDone={() => setBannerOpen(false)}
-        />
-      )}
+        {/* a panel rather than a section, for the same reason the `more` menu
+            is one: the avatar below hangs 42px up into this banner, so
+            anything inserted between the two ends up underneath it */}
+        {canEditBanner && bannerOpen && (
+          <BannerPicker
+            current={subject?.banner}
+            hasPicture={!!subject?.bannerId}
+            onPreset={(key) => saveBanner({ banner: key, bannerId: undefined })}
+            onUpload={async () => {
+              const [file] = await pickFiles('image/*');
+              if (!file) return;
+              const bannerId = await putFile(file, 'avatar');
+              saveBanner({ bannerId });
+            }}
+            onClear={() => saveBanner({ bannerId: undefined })}
+            onDone={() => setBannerOpen(false)}
+          />
+        )}
+      </div>
 
       <div style={{ padding: '0 22px 18px' }}>
         <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
@@ -562,15 +565,21 @@ function BannerPicker({
   return (
     <div
       style={{
-        padding: '14px 22px 16px',
-        borderBottom: `1px solid ${C.hairline}`,
-        background: C.tint1,
+        position: 'absolute',
+        zIndex: 24,
+        top: 'calc(100% - 8px)',
+        right: 12,
+        width: 'min(340px, calc(100% - 24px))',
+        padding: 14,
+        border: `1.5px solid ${C.quiet}`,
+        borderRadius: '17px 12px 16px 13px',
+        background: C.page,
         display: 'flex',
         flexDirection: 'column',
         gap: 12,
       }}
     >
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(104px, 1fr))', gap: 8 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
         {BANNER_PRESETS.map((p) => {
           const on = !hasPicture && (current || BANNER_PRESETS[0].key) === p.key;
           return (
@@ -582,7 +591,7 @@ function BannerPicker({
               aria-pressed={on}
               title={p.label}
               style={{
-                height: 54,
+                height: 46,
                 padding: 0,
                 overflow: 'hidden',
                 border: `1.5px solid ${on ? C.ink : C.quiet}`,
