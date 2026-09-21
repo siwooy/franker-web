@@ -26,7 +26,7 @@ export function MediaGrid() {
     return (
       <EmptyCard
         title="no photos or clips yet"
-        note="anything anyone attaches to a post shows up here, newest first."
+        note="photos and clips from posts appear here, newest first."
       />
     );
   }

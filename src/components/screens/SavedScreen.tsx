@@ -13,7 +13,7 @@ export function SavedScreen() {
     return (
       <EmptyCard
         title="nothing saved yet"
-        note="the bookmark under a post keeps it here. only you can see what you saved."
+        note="posts you bookmark appear here. only you can see them."
         action={<Btn onClick={() => actions.go('feed')}>back to the feed</Btn>}
       />
     );

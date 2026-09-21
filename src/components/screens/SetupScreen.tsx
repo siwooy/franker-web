@@ -302,10 +302,32 @@ export function SetupScreen() {
           </div>
         </div>
 
+        {/* franker is not run by a school and does not speak for one */}
         <div style={{ fontSize: 12, fontWeight: 600, color: C.quietText, lineHeight: 1.9 }}>
-          franker for schools
+          <Hover
+            as="button"
+            type="button"
+            onClick={() => {
+              actions.closeSetup();
+              actions.go('privacy');
+            }}
+            style={{
+              border: 'none',
+              background: 'none',
+              padding: 0,
+              fontFamily: 'inherit',
+              fontSize: 12,
+              fontWeight: 700,
+              color: C.quietText,
+              cursor: 'pointer',
+              transition: `color .35s ${EASE.scribble}`,
+            }}
+            hoverStyle={{ color: C.ink }}
+          >
+            privacy
+          </Hover>
           <br />
-          lab safety · club rules · ask a teacher
+          franker · an independent project
         </div>
       </div>
     </div>

@@ -79,6 +79,7 @@ export interface Writes {
   setCommentLike(commentId: ID, on: boolean): Promise<void>;
   vote(itemId: ID, optionId: ID | null): Promise<void>;
   createThread(thread: Thread, participantIds: ID[]): Promise<void>;
+  renameThread(threadId: ID, title: string): Promise<void>;
   sendMessage(threadId: ID, message: Message): Promise<void>;
   markRead(threadId: ID, at: number): Promise<void>;
   addTodo(todo: Todo): Promise<void>;
@@ -159,6 +160,7 @@ export const NO_WRITES: Writes = {
   setCommentLike: async () => undefined,
   vote: async () => undefined,
   createThread: async () => undefined,
+  renameThread: async () => undefined,
   sendMessage: async () => undefined,
   markRead: async () => undefined,
   addTodo: async () => undefined,

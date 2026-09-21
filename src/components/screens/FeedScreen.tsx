@@ -127,7 +127,7 @@ export function FeedScreen() {
         data.posts.length === 0 ? (
           <EmptyCard
             title="nothing here yet"
-            note="post what your club got up to — a photo, a clip, an activity log or an attachment."
+            note="posts from your clubs appear here."
             action={data.clubs.length ? <Btn onClick={actions.goPost}>write the first one</Btn> : undefined}
           />
         ) : (

@@ -220,7 +220,7 @@ function Overview() {
     return (
       <EmptyCard
         title="nothing to explore yet"
-        note="once there are clubs and posts, the busiest ones land here."
+        note="clubs and posts appear here once there are some."
         action={<Btn onClick={() => actions.go('clubs')}>new club</Btn>}
       />
     );

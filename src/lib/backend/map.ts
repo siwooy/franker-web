@@ -146,8 +146,9 @@ export interface CommentReactionRow {
 }
 export interface ThreadRow {
   id: string;
-  kind: 'dm' | 'room';
+  kind: 'dm' | 'room' | 'group';
   club_id: string | null;
+  title: string | null;
   created_by: string;
   created_at: string;
 }
@@ -389,6 +390,8 @@ export function toData(rows: Rows): Data {
       kind: t.kind,
       personId: t.kind === 'dm' ? other?.profile_id : undefined,
       clubId: t.kind === 'room' ? t.club_id || undefined : undefined,
+      title: t.title || undefined,
+      memberIds: parts.map((x) => x.profile_id),
       msgs,
       readAt: ms(mine?.last_read_at),
     };

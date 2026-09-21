@@ -17,32 +17,32 @@ import { C } from '@/styles/theme';
  */
 const COPY: Partial<Record<Screen, { title: string; note: string }>> = {
   messages: {
-    title: 'messages are between people',
-    note: 'dms and club rooms need to know who you are. sign in and every conversation follows you to whatever you next pick up.',
+    title: 'sign in to see your messages',
+    note: 'direct messages, groups and club rooms are readable only by the people in them.',
   },
   notifications: {
-    title: 'nothing has happened to you yet',
-    note: 'likes, replies, invitations and being added to a club all land here — once there is a you for them to land on.',
+    title: 'sign in to see your notifications',
+    note: 'likes, replies, invitations and club activity appear here.',
   },
   saved: {
-    title: 'saved is yours alone',
-    note: 'the bookmark under a post keeps it here. nobody else can see what you saved, which is why it waits until you sign in.',
+    title: 'sign in to see your saved posts',
+    note: 'only you can see what you save.',
   },
   todo: {
-    title: 'todo belongs to your clubs',
-    note: 'what a club has to do is kept by the people in it. join one, or start one, and its list is here.',
+    title: 'sign in to see your todo list',
+    note: 'each club keeps its own list of what needs doing.',
   },
   logs: {
-    title: 'logs belong to your clubs',
-    note: 'every activity log written across the clubs you are in, in one place — once you are in one.',
+    title: "sign in to see your clubs' logs",
+    note: 'activity logs from the clubs you are in.',
   },
   files: {
-    title: 'files belong to your clubs',
-    note: 'every photo, clip and attachment posted to the clubs you are in. sign in to see yours.',
+    title: "sign in to see your clubs' files",
+    note: 'photos, clips and attachments from the clubs you are in.',
   },
   settings: {
-    title: 'there is no account yet',
-    note: 'your username, email and password live here, along with exporting everything you have made.',
+    title: 'sign in to open settings',
+    note: 'your username, email, password and data export are here.',
   },
 };
 
@@ -57,8 +57,8 @@ const COPY: Partial<Record<Screen, { title: string; note: string }>> = {
 export function SignedOut({ screen }: { screen: Screen }) {
   const { actions, mode } = useFranker();
   const copy = COPY[screen] || {
-    title: 'this one is yours',
-    note: 'sign in and it is here.',
+    title: 'sign in to see this',
+    note: 'this screen is yours, and there is no you yet.',
   };
 
   return (
@@ -96,8 +96,8 @@ export function SignedOut({ screen }: { screen: Screen }) {
 
         <div style={{ fontSize: 12.5, color: C.quietText, marginTop: 12 }}>
           {mode === 'server'
-            ? 'anyone can make an account. clubs are what you are invited to.'
-            : 'a name is all it takes — everything stays on this device.'}
+            ? 'anyone can make an account. clubs are joined by invitation or request.'
+            : 'everything stays on this device.'}
         </div>
       </div>
     </div>

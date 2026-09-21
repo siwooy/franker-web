@@ -1,11 +1,20 @@
+import { useState } from 'react';
 import { Icon, type IconName } from '@/components/icons/Icon';
 import { Avatar } from '@/components/primitives/Avatar';
-import { Btn, EmptyCard, TextButton } from '@/components/primitives/Controls';
+import { Btn, EmptyCard, Field, TextButton } from '@/components/primitives/Controls';
 import type { Data, Message, Thread } from '@/data/types';
 import { pickFiles, putFile, useFileUrl } from '@/lib/files';
 import { plural, since, url } from '@/lib/format';
 import { Hover } from '@/lib/hover';
-import { clubById, isUnread, personById, threadTitleId, useFranker } from '@/state/store';
+import {
+  clubById,
+  isUnread,
+  personById,
+  threadName,
+  threadOthers,
+  threadTitleId,
+  useFranker,
+} from '@/state/store';
 import { C, EASE, T } from '@/styles/theme';
 
 const ATTACH_MENU: { label: string; icon: IconName; accept: string }[] = [
@@ -14,12 +23,16 @@ const ATTACH_MENU: { label: string; icon: IconName; accept: string }[] = [
   { label: 'attachment', icon: 'file', accept: '*/*' },
 ];
 
-/** dms and club rooms in one list — a club room is a thread with a club on it */
+/**
+ * Dms, club rooms and groups in one list. All three are the same thread with a
+ * different subject, so `multi` — more than two people in it — is what the
+ * rendering actually turns on: who said this, and whose face is next to it.
+ */
 export function MessagesScreen({ phone }: { phone: boolean }) {
   const { data, ui, actions } = useFranker();
   const threads = [...data.threads].sort((a, b) => lastAt(b) - lastAt(a));
   const active = data.threads.find((t) => t.id === ui.openThread) || null;
-  const room = active?.kind === 'room';
+  const multi = !!active && active.kind !== 'dm';
 
   const showList = phone ? !active : true;
   const showBlank = !phone && !active;
@@ -35,24 +48,30 @@ export function MessagesScreen({ phone }: { phone: boolean }) {
             overflowY: 'auto',
           }}
         >
+          {/* the same shape as every other header in the app: a title at 15/800
+              and a control at least 44 tall beside it, not a 12px label and a
+              text link */}
           <div
             style={{
               display: 'flex',
               alignItems: 'center',
               gap: 10,
-              padding: '12px 16px',
+              minHeight: 60,
+              padding: '9px 14px',
               borderBottom: `1px solid ${C.hairline}`,
             }}
           >
-            <div style={{ fontSize: 12, fontWeight: 700, color: C.quietText }}>
-              {threads.length ? plural(threads.length, 'chat', 'chats') : 'no chats yet'}
+            <div style={{ fontSize: 15, fontWeight: 800 }}>
+              {threads.length ? plural(threads.length, 'chat', 'chats') : 'chats'}
             </div>
-            <TextButton
-              style={{ marginLeft: 'auto' }}
+            <Btn
+              size="sm"
+              variant="secondary"
+              style={{ marginLeft: 'auto', minHeight: 44 }}
               onClick={() => actions.setUi({ newChatOpen: !ui.newChatOpen })}
             >
               {ui.newChatOpen ? 'cancel' : 'new chat'}
-            </TextButton>
+            </Btn>
           </div>
 
           {ui.newChatOpen && <NewChat />}
@@ -62,9 +81,11 @@ export function MessagesScreen({ phone }: { phone: boolean }) {
           ))}
 
           {!threads.length && !ui.newChatOpen && (
-            <div style={{ padding: '18px 16px', fontSize: 13, color: C.quietText, lineHeight: 1.5 }}>
-              start a chat with someone in your clubs, or open a club room.
-            </div>
+            <EmptyCard
+              title="no chats yet"
+              note="you can message anyone at your school, start a group, or open the room of a club you are in."
+              action={<Btn onClick={() => actions.setUi({ newChatOpen: true })}>new chat</Btn>}
+            />
           )}
         </div>
       )}
@@ -81,7 +102,7 @@ export function MessagesScreen({ phone }: { phone: boolean }) {
             />
             <div style={{ fontSize: 15, fontWeight: 800 }}>pick a chat</div>
             <div style={{ fontSize: 13, color: C.quietText, marginTop: 4 }}>
-              your dms and club rooms are on the left
+              your chats are listed on the left
             </div>
           </div>
         </div>
@@ -103,11 +124,11 @@ export function MessagesScreen({ phone }: { phone: boolean }) {
           >
             {active.msgs.length === 0 && (
               <div style={{ fontSize: 13, color: C.quietText, textAlign: 'center', padding: 24 }}>
-                nothing said yet.
+                no messages yet
               </div>
             )}
             {active.msgs.map((m, i) => (
-              <Bubble key={m.id} m={m} prev={active.msgs[i - 1]} room={room} />
+              <Bubble key={m.id} m={m} prev={active.msgs[i - 1]} multi={multi} />
             ))}
           </div>
 
@@ -122,13 +143,13 @@ function lastAt(t: Thread): number {
   return t.msgs[t.msgs.length - 1]?.createdAt || 0;
 }
 
-/** "lena: sampling rota is up" — who spoke last, and what about */
+/** who spoke last, and what they said */
 function lastLine(data: Data, t: Thread): string {
   const last = t.msgs[t.msgs.length - 1];
   if (!last) return 'no messages yet';
   const mine = last.personId === data.meId;
   const prefix =
-    t.kind === 'room'
+    t.kind !== 'dm'
       ? mine
         ? 'you: '
         : `${(personById(data, last.personId)?.name || '').split(' ')[0]}: `
@@ -152,40 +173,111 @@ function kindWord(mime: string): string {
   return 'file';
 }
 
+/**
+ * Who to talk to: a club's room, one person, or a group of them.
+ *
+ * Group mode is the same list of people with the rows selecting instead of
+ * opening, because a group is a dm with more than one name on it and there is
+ * no reason to make it a different screen.
+ */
 function NewChat() {
   const { data, actions } = useFranker();
   const people = data.people.filter((p) => p.id !== data.meId);
   const clubs = data.clubs;
+  const [group, setGroup] = useState(false);
+  const [picked, setPicked] = useState<string[]>([]);
+  const [title, setTitle] = useState('');
+
+  const toggle = (id: string) =>
+    setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
 
   if (!people.length && !clubs.length) {
     return (
       <div style={{ padding: '14px 16px', fontSize: 13, color: C.quietText, lineHeight: 1.5 }}>
-        make a club and add members first — they're who you can message.
+        there is nobody to message yet. anyone who signs up at your school shows up here.
       </div>
     );
   }
 
   return (
     <div style={{ padding: '10px 12px', borderBottom: `1px solid ${C.hairline}` }}>
-      {clubs.length > 0 && <PickerLabel>club rooms</PickerLabel>}
-      {clubs.map((c) => (
-        <PickerRow
-          key={c.id}
-          name={c.name}
-          club
-          fileId={c.avatarId}
-          onClick={() => actions.threadForClub(c.id)}
-        />
-      ))}
-      {people.length > 0 && <PickerLabel>people</PickerLabel>}
-      {people.map((p) => (
-        <PickerRow
-          key={p.id}
-          name={p.name}
-          fileId={p.avatarId}
-          onClick={() => actions.threadWith(p.id)}
-        />
-      ))}
+      {people.length > 1 && (
+        <div style={{ display: 'flex', gap: 8, padding: '2px 2px 8px' }}>
+          <Btn
+            size="sm"
+            variant={group ? 'primary' : 'secondary'}
+            style={{ minHeight: 44 }}
+            onClick={() => {
+              setGroup(!group);
+              setPicked([]);
+              setTitle('');
+            }}
+          >
+            {group ? 'one person at a time' : 'new group'}
+          </Btn>
+        </div>
+      )}
+
+      {group ? (
+        <>
+          <PickerLabel>who is in it</PickerLabel>
+          {people.map((p) => (
+            <PickerRow
+              key={p.id}
+              name={p.name}
+              fileId={p.avatarId}
+              picked={picked.includes(p.id)}
+              onClick={() => toggle(p.id)}
+            />
+          ))}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: '10px 2px 4px' }}>
+            <Field
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="name it (optional)"
+              style={{ padding: '10px 13px' }}
+            />
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <Btn
+                disabled={picked.length < 2}
+                onClick={() => {
+                  actions.threadWithPeople(picked, title);
+                  setGroup(false);
+                  setPicked([]);
+                  setTitle('');
+                }}
+              >
+                start
+              </Btn>
+              <span style={{ fontSize: 12, fontWeight: 700, color: C.quietText }}>
+                {picked.length < 2 ? 'pick at least two' : plural(picked.length, 'person', 'people')}
+              </span>
+            </div>
+          </div>
+        </>
+      ) : (
+        <>
+          {clubs.length > 0 && <PickerLabel>club rooms</PickerLabel>}
+          {clubs.map((c) => (
+            <PickerRow
+              key={c.id}
+              name={c.name}
+              club
+              fileId={c.avatarId}
+              onClick={() => actions.threadForClub(c.id)}
+            />
+          ))}
+          {people.length > 0 && <PickerLabel>people</PickerLabel>}
+          {people.map((p) => (
+            <PickerRow
+              key={p.id}
+              name={p.name}
+              fileId={p.avatarId}
+              onClick={() => actions.threadWith(p.id)}
+            />
+          ))}
+        </>
+      )}
     </div>
   );
 }
@@ -202,11 +294,14 @@ function PickerRow({
   name,
   club = false,
   fileId,
+  picked,
   onClick,
 }: {
   name: string;
   club?: boolean;
   fileId?: string;
+  /** undefined means this row opens something; a boolean means it selects */
+  picked?: boolean;
   onClick: () => void;
 }) {
   return (
@@ -214,14 +309,16 @@ function PickerRow({
       as="button"
       type="button"
       onClick={onClick}
+      aria-pressed={picked}
       style={{
         display: 'flex',
         alignItems: 'center',
         gap: 10,
         width: '100%',
+        minHeight: 44,
         textAlign: 'left',
         border: 'none',
-        background: 'none',
+        background: picked ? C.tint3 : 'none',
         color: C.ink,
         fontFamily: 'inherit',
         fontSize: 14,
@@ -231,10 +328,28 @@ function PickerRow({
         cursor: 'pointer',
         transition: `background .3s ${EASE.scribble}`,
       }}
-      hoverStyle={{ background: C.tint3 }}
+      hoverStyle={{ background: C.tint2 }}
     >
-      <Avatar name={name} club={club} fileId={fileId} size={26} radius="10px 8px 11px 9px" />
-      {name}
+      <Avatar name={name} club={club} fileId={fileId} size={30} radius="11px 8px 12px 9px" />
+      <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>{name}</span>
+      {picked !== undefined && (
+        <span
+          style={{
+            flex: 'none',
+            display: 'grid',
+            placeItems: 'center',
+            width: 22,
+            height: 22,
+            border: `1.5px solid ${picked ? C.ink : C.quiet}`,
+            background: picked ? C.ink : 'none',
+            color: C.page,
+            borderRadius: '8px 6px 9px 7px',
+            transition: T,
+          }}
+        >
+          {picked && <Icon name="check" size={14} stroke={2.4} color={C.page} />}
+        </span>
+      )}
     </Hover>
   );
 }
@@ -242,10 +357,11 @@ function PickerRow({
 function ThreadRow({ thread: t, phone }: { thread: Thread; phone: boolean }) {
   const { data, actions } = useFranker();
   const room = t.kind === 'room';
+  const group = t.kind === 'group';
   const subject = threadTitleId(t);
   const club = room ? clubById(data, subject) : undefined;
-  const person = room ? undefined : personById(data, subject);
-  const name = club?.name || person?.name || 'someone';
+  const person = t.kind === 'dm' ? personById(data, subject) : undefined;
+  const name = threadName(data, t);
   const unread = isUnread(data, t);
   const last = t.msgs[t.msgs.length - 1];
 
@@ -277,10 +393,15 @@ function ThreadRow({ thread: t, phone }: { thread: Thread; phone: boolean }) {
         size={phone ? 44 : 38}
         radius={room ? '15px 11px 14px 12px' : '14px 11px 15px 12px'}
         title={name}
-        onClick={(e) => {
-          e.stopPropagation();
-          actions.openProfile(subject, room);
-        }}
+        /* a group is about nobody in particular, so its avatar is not a door */
+        onClick={
+          group
+            ? undefined
+            : (e) => {
+                e.stopPropagation();
+                actions.openProfile(subject, room);
+              }
+        }
       />
       <span style={{ minWidth: 0, display: 'block' }}>
         <span style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
@@ -296,7 +417,7 @@ function ThreadRow({ thread: t, phone }: { thread: Thread; phone: boolean }) {
           >
             {name}
           </span>
-          {room && (
+          {(room || group) && (
             <span
               style={{
                 flex: 'none',
@@ -308,7 +429,7 @@ function ThreadRow({ thread: t, phone }: { thread: Thread; phone: boolean }) {
                 borderRadius: '8px 6px 9px 7px',
               }}
             >
-              club
+              {room ? 'club' : 'group'}
             </span>
           )}
           <span style={{ fontSize: 13, color: C.quietText, marginLeft: 'auto', flex: 'none' }}>
@@ -350,7 +471,11 @@ function ThreadRow({ thread: t, phone }: { thread: Thread; phone: boolean }) {
             marginTop: 5,
           }}
         >
-          {room ? `${plural(t.msgs.length, 'message', 'messages')} · club room` : person?.role || 'club member'}
+          {room
+            ? `${plural(t.msgs.length, 'message', 'messages')} · club room`
+            : group
+              ? plural(t.memberIds.length, 'person', 'people')
+              : person?.role || ''}
         </span>
       </span>
     </Hover>
@@ -360,10 +485,21 @@ function ThreadRow({ thread: t, phone }: { thread: Thread; phone: boolean }) {
 function ThreadHeader({ thread: t, phone }: { thread: Thread; phone: boolean }) {
   const { data, actions } = useFranker();
   const room = t.kind === 'room';
+  const group = t.kind === 'group';
   const subject = threadTitleId(t);
   const club = room ? clubById(data, subject) : undefined;
-  const person = room ? undefined : personById(data, subject);
-  const name = club?.name || person?.name || 'someone';
+  const person = t.kind === 'dm' ? personById(data, subject) : undefined;
+  const name = threadName(data, t);
+  const [renaming, setRenaming] = useState(false);
+  const [draft, setDraft] = useState('');
+
+  const sub = room
+    ? `${plural(t.msgs.length, 'message', 'messages')} · everyone in the club`
+    : group
+      ? threadOthers(data, t)
+          .map((p) => p.name.split(' ')[0])
+          .join(', ') || plural(t.memberIds.length, 'person', 'people')
+      : person?.role || '';
 
   return (
     <div
@@ -404,21 +540,86 @@ function ThreadHeader({ thread: t, phone }: { thread: Thread; phone: boolean }) 
         size={36}
         radius={room ? '13px 10px 12px 11px' : '12px 10px 13px 11px'}
         title={name}
-        onClick={() => actions.openProfile(subject, room)}
+        onClick={group ? undefined : () => actions.openProfile(subject, room)}
       />
-      <div style={{ minWidth: 0 }}>
-        <div style={{ fontSize: 16, fontWeight: 800 }}>{name}</div>
-        <div style={{ fontSize: 12, fontWeight: 700, color: C.quietText }}>
-          {room
-            ? `${plural(t.msgs.length, 'message', 'messages')} · everyone in the club`
-            : person?.role || 'club member'}
+
+      {renaming ? (
+        <div style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
+          <Field
+            autoFocus
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                actions.renameThread(t.id, draft);
+                setRenaming(false);
+              }
+              if (e.key === 'Escape') setRenaming(false);
+            }}
+            placeholder="name this group"
+            style={{ padding: '9px 12px' }}
+          />
+          <Btn
+            size="sm"
+            style={{ minHeight: 44 }}
+            onClick={() => {
+              actions.renameThread(t.id, draft);
+              setRenaming(false);
+            }}
+          >
+            save
+          </Btn>
+          <TextButton onClick={() => setRenaming(false)}>cancel</TextButton>
         </div>
-      </div>
+      ) : (
+        <>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div
+              style={{
+                fontSize: 16,
+                fontWeight: 800,
+                whiteSpace: 'nowrap',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+              }}
+            >
+              {name}
+            </div>
+            {!!sub && (
+              <div
+                style={{
+                  fontSize: 12,
+                  fontWeight: 700,
+                  color: C.quietText,
+                  whiteSpace: 'nowrap',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                }}
+              >
+                {sub}
+              </div>
+            )}
+          </div>
+          {group && (
+            <Btn
+              size="sm"
+              variant="secondary"
+              style={{ minHeight: 44 }}
+              onClick={() => {
+                setDraft(t.title || '');
+                setRenaming(true);
+              }}
+            >
+              {t.title ? 'rename' : 'name it'}
+            </Btn>
+          )}
+        </>
+      )}
     </div>
   );
 }
 
-function Bubble({ m, prev, room }: { m: Message; prev?: Message; room: boolean }) {
+function Bubble({ m, prev, multi }: { m: Message; prev?: Message; multi: boolean }) {
   const { data, actions } = useFranker();
   const mine = m.personId === data.meId;
   const who = personById(data, m.personId);
@@ -426,8 +627,8 @@ function Bubble({ m, prev, room }: { m: Message; prev?: Message; room: boolean }
   const sharedClub = shared ? clubById(data, shared.clubId) : null;
   const sharedImg = shared ? shared.items.find((x) => x.kind === 'photo' && x.fileId) : null;
   const newSender = !prev || prev.personId !== m.personId;
-  const showAvatar = room && !mine && newSender;
-  const spacer = room && !mine && !newSender;
+  const showAvatar = multi && !mine && newSender;
+  const spacer = multi && !mine && !newSender;
   const groupGap = !prev || prev.personId !== m.personId ? 10 : 2;
 
   const time = (
@@ -470,7 +671,7 @@ function Bubble({ m, prev, room }: { m: Message; prev?: Message; room: boolean }
       {spacer && <span style={{ width: 30, flex: 'none' }} />}
 
       <div style={{ minWidth: 0 }}>
-        {room && !mine && newSender && (
+        {multi && !mine && newSender && (
           <Hover
             as="button"
             type="button"
@@ -492,12 +693,14 @@ function Bubble({ m, prev, room }: { m: Message; prev?: Message; room: boolean }
             {who?.name}
           </Hover>
         )}
+        {/* Every other surface in franker separates with a flat tint over the
+            page and a hairline. These two were the exception: a translucent
+            ink and a backdrop blur, which is the one effect the design reserves
+            for the sticky header. Solid ink and tint2, like everything else. */}
         <div
           style={{
             minWidth: 0,
-            background: mine ? 'rgba(68,68,68,.82)' : 'rgba(255,255,255,.42)',
-            backdropFilter: 'blur(10px)',
-            WebkitBackdropFilter: 'blur(10px)',
+            background: mine ? C.ink : C.tint2,
             color: mine ? C.page : C.ink,
             border: `1.5px solid ${mine ? C.ink : C.quiet}`,
             borderRadius: mine ? '17px 14px 7px 16px' : '14px 17px 16px 7px',
@@ -636,11 +839,8 @@ function MessageAttachment({ media, mine }: { media: { fileId: string; name: str
 function ThreadComposer({ thread }: { thread: Thread }) {
   const { data, ui, actions } = useFranker();
   const live = !!(ui.msgDraft.trim() || ui.msgStaged.length);
-  const room = thread.kind === 'room';
-  const subject = threadTitleId(thread);
-  const name = room
-    ? clubById(data, subject)?.name || 'the club'
-    : (personById(data, subject)?.name || 'them').split(' ')[0];
+  const full = threadName(data, thread);
+  const name = thread.kind === 'dm' ? full.split(' ')[0] : full;
 
   const attach = async (accept: string) => {
     const [file] = await pickFiles(accept);
@@ -651,10 +851,13 @@ function ThreadComposer({ thread }: { thread: Thread }) {
 
   return (
     <div
+      /* flat page and a hairline, the way every other bar in the app sits on
+         its content — the blur here was the second place using an effect the
+         design gives only to the sticky header */
       style={{
         flex: 'none',
-        background: 'rgba(233,233,233,.94)',
-        backdropFilter: 'blur(8px)',
+        background: C.page,
+        borderTop: `1px solid ${C.hairline}`,
         padding: '12px 18px 18px',
       }}
     >
@@ -720,8 +923,8 @@ function ThreadComposer({ thread }: { thread: Thread }) {
             style={{
               display: 'grid',
               placeItems: 'center',
-              width: 36,
-              height: 36,
+              width: 44,
+              height: 44,
               border: 'none',
               background: ui.msgAttachOpen ? C.tint4 : 'none',
               color: ui.msgAttachOpen ? C.ink : C.quietText,
@@ -821,8 +1024,8 @@ function ThreadComposer({ thread }: { thread: Thread }) {
             flex: 'none',
             display: 'grid',
             placeItems: 'center',
-            width: 38,
-            height: 38,
+            width: 44,
+            height: 44,
             border: 'none',
             background: live ? C.ink : 'none',
             color: live ? C.page : C.quietText,
@@ -836,17 +1039,5 @@ function ThreadComposer({ thread }: { thread: Thread }) {
         </button>
       </div>
     </div>
-  );
-}
-
-/** shown when there is nothing to message yet */
-export function MessagesEmpty() {
-  const { actions } = useFranker();
-  return (
-    <EmptyCard
-      title="no one to message yet"
-      note="make a club and add its members — they're who you can talk to."
-      action={<Btn onClick={() => actions.go('clubs')}>new club</Btn>}
-    />
   );
 }

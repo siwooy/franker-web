@@ -20,7 +20,7 @@ export function ClubsScreen() {
     return (
       <EmptyCard
         title="no clubs yet"
-        note="a club is what franker leads with. make one, then post to it."
+        note="posts are made to a club. create one to start."
         action={<Btn onClick={() => setMaking(true)}>new club</Btn>}
       />
     );

@@ -30,6 +30,7 @@ const PLAIN: readonly Screen[] = [
   'todo',
   'saved',
   'settings',
+  'privacy',
 ];
 
 export interface RouteState {
