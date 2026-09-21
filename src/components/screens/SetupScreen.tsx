@@ -161,8 +161,8 @@ export function SetupScreen() {
             as="button"
             type="button"
             onClick={actions.closeSetup}
-            title="keep looking around"
-            aria-label="keep looking around"
+            title="close"
+            aria-label="close"
             style={{
               marginLeft: 'auto',
               display: 'grid',

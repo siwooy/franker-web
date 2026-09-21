@@ -13,7 +13,7 @@ export function PostScreen() {
   const post = data.posts.find((p) => p.id === ui.openPost);
 
   if (!post) {
-    return <EmptyCard title="that post is gone" note="it was deleted, or the link is stale." />;
+    return <EmptyCard title="post not found" note="it was deleted, or the link is out of date." />;
   }
 
   return (

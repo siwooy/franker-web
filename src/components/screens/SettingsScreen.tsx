@@ -96,7 +96,7 @@ export function SettingsScreen() {
           <Row
             title={server ? 'not signed in' : 'no profile yet'}
             sub={server ? 'sign in, or make an account' : 'no profile on this device yet'}
-            action={<Btn size="sm" onClick={actions.openMe}>{server ? 'sign in' : 'say who you are'}</Btn>}
+            action={<Btn size="sm" onClick={actions.openMe}>{server ? 'sign in' : 'add your name'}</Btn>}
           />
         )}
       </Section>
@@ -128,11 +128,11 @@ export function SettingsScreen() {
             />
             {panel === 'reset' && (
               <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '4px 2px 8px', flexWrap: 'wrap' }}>
-                <span style={{ fontSize: 13, color: C.ink, fontWeight: 700 }}>this can't be undone. export first?</span>
+                <span style={{ fontSize: 13, color: C.ink, fontWeight: 700 }}>this cannot be undone. export first.</span>
                 <Btn size="sm" onClick={() => { setPanel('none'); actions.resetEverything(); }}>
                   yes, reset
                 </Btn>
-                <TextButton onClick={() => setPanel('none')}>keep it</TextButton>
+                <TextButton onClick={() => setPanel('none')}>cancel</TextButton>
               </div>
             )}
           </>
