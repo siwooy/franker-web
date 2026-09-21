@@ -90,7 +90,7 @@ export function SignedOut({ screen }: { screen: Screen }) {
           {/* the sheet leads with sign in, so the button that opens it says so;
               on this device there is no signing in, only a name */}
           <Btn onClick={actions.openMe} style={{ minHeight: 44 }}>
-            {mode === 'server' ? 'sign in' : 'say who you are'}
+            {mode === 'server' ? 'sign in' : 'add your name'}
           </Btn>
         </div>
 

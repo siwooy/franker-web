@@ -233,7 +233,7 @@ function Overview() {
           <SectionHead>active this week</SectionHead>
           <div style={{ padding: '0 22px', display: 'flex', flexDirection: 'column', gap: 10 }}>
             {active.map(({ club, count }, i) => (
-              <ClubRow key={club.id} club={club} index={i} note={count ? `${plural(count, 'post', 'posts')} this week` : 'quiet this week'} />
+              <ClubRow key={club.id} club={club} index={i} note={count ? `${plural(count, 'post', 'posts')} this week` : 'no posts this week'} />
             ))}
           </div>
         </>

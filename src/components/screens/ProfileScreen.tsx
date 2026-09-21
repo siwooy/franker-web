@@ -37,7 +37,7 @@ export function ProfileScreen() {
   const tab = ui.profileTab;
 
   if (!club && !person) {
-    return <EmptyCard title="nothing here" note="that club or member no longer exists." />;
+    return <EmptyCard title="not found" note="that club or member no longer exists." />;
   }
 
   const onAny = postsOf(data, ui.profileOf, isClub);

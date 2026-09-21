@@ -15,10 +15,11 @@ import { SettingsScreen } from '@/components/screens/SettingsScreen';
 import { SetupScreen } from '@/components/screens/SetupScreen';
 import { TodoScreen } from '@/components/screens/TodoScreen';
 import { SignedOut } from '@/components/primitives/SignedOut';
-import { NavRail } from '@/components/shell/NavRail';
+import { NavRail, RAIL, RAIL_COMPACT } from '@/components/shell/NavRail';
 import { PhoneTabBar, PhoneTopBar } from '@/components/shell/PhoneBars';
 import { RightRail } from '@/components/shell/RightRail';
 import { ScreenHeader } from '@/components/shell/ScreenHeader';
+import { Skeleton } from '@/components/shell/Skeleton';
 import { isLocked } from '@/lib/derive';
 import { FrankerProvider, useFranker, type FrankerProps } from '@/state/store';
 import { C, FONT } from '@/styles/theme';
@@ -85,11 +86,33 @@ function Franker() {
   }, [screen, locked, ui.booting]);
 
   const phone = vw < 720;
+  /* While booting, messages should lay out like messages — the skeleton draws
+     both of its panes. `locked` is true during boot on every personal screen,
+     because there is no meId yet, so the width rules ask this instead. */
+  const blocked = locked && !ui.booting;
   /* messages earns the extra width for its two panes; a locked plate does not,
      so signed out it stays a normal 640 column with the full rail beside it */
-  const wide = screen === 'messages' && !phone && !locked;
-  const compact = vw < 1180 || (screen === 'messages' && !locked);
+  const wide = screen === 'messages' && !phone && !blocked;
+  const compact = vw < 1180 || (screen === 'messages' && !blocked);
   const showRail = props.showRightRail !== false && vw >= 1060 && !phone && !wide;
+
+  /* Messages takes exactly what the folded labels and the hidden right rail
+     give up — RAIL - RAIL_COMPACT + RIGHT — so the three-column row is the
+     same width either way. That is what keeps the rail from sliding sideways
+     when it folds: it is not being re-centred, because there is nothing to
+     re-centre. */
+  const RIGHT = 340;
+  const COLUMN = 640;
+  const WIDE = RAIL - RAIL_COMPACT + COLUMN + RIGHT;
+  /* The row was `fit-content`, which means its width came from whatever the
+     columns happened to contain — 1224 one moment, something else the next —
+     and since the row is centred, any change in it slid the rail sideways.
+     Opening messages changed three columns at once, so the rail visibly
+     shuffled rather than folding. The width is stated instead, and messages is
+     handed exactly what the folded labels and the hidden right rail give up,
+     so the two states come to the same number and nothing moves. */
+  const rowWidth =
+    (compact ? RAIL_COMPACT : RAIL) + (wide ? WIDE : COLUMN) + (showRail ? RIGHT : 0);
 
   return (
     <div
@@ -104,19 +127,17 @@ function Franker() {
         justifyContent: 'center',
       }}
     >
-      {/* fit-content is what centres the three columns on a desktop: the row is
-          as wide as nav + feed + rail and no wider. On a phone it was actively
-          harmful. There is one column, `main` is width:100% with minWidth:0, and
-          100% of a fit-content parent resolves against the children's own
-          intrinsic width — so the skeleton, which is two empty boxes and a
-          stretched svg with no intrinsic width at all, collapsed the column to a
-          narrow strip. Then the posts arrived carrying text, fit-content grew to
-          fit them, and the whole page lurched sideways. A phone gets the full
-          width it already has. */}
+      {/* A stated width is what centres the three columns on a desktop. It used
+          to be fit-content, which had two failure modes: the skeleton (two empty
+          boxes and a stretched svg, no intrinsic width at all) collapsed the
+          column to a strip until the posts arrived carrying text and the page
+          lurched sideways; and any change to what the columns held moved the
+          whole row, because a centred row moves when it resizes. A phone gets
+          the full width it already has. */}
       <div
         style={{
           display: 'flex',
-          width: phone ? '100%' : 'fit-content',
+          width: phone ? '100%' : rowWidth,
           maxWidth: '100%',
           height: '100%',
         }}
@@ -125,9 +146,9 @@ function Franker() {
 
         <main
           style={{
-            width: phone ? '100%' : wide ? 1172 : 640,
-            flex: phone ? '1 1 100%' : wide ? '1 1 1172px' : '0 1 640px',
-            maxWidth: phone || wide ? '100%' : 640,
+            width: phone ? '100%' : wide ? WIDE : COLUMN,
+            flex: phone ? '1 1 100%' : wide ? `1 1 ${WIDE}px` : `0 1 ${COLUMN}px`,
+            maxWidth: phone || wide ? '100%' : COLUMN,
             minWidth: phone ? 0 : 430,
             borderRight: phone ? 'none' : `1px solid ${C.hairline}`,
             height: '100%',
@@ -144,14 +165,19 @@ function Franker() {
               flex: 1,
               minHeight: 0,
               /* messages manages its own panes; every other screen just scrolls */
-              display: screen === 'messages' && !locked ? 'flex' : 'block',
+              display: screen === 'messages' && !blocked ? 'flex' : 'block',
               flexDirection: 'column',
               overflowY: wide ? 'hidden' : 'auto',
               overflowX: 'hidden',
               paddingBottom: phone ? 58 : 0,
             }}
           >
-            {locked ? (
+            {/* booting wins over locked: until the session resolves everybody
+                looks signed out, and a plate saying "sign in to see your
+                messages" is the wrong answer to "we are still asking" */}
+            {ui.booting ? (
+              <Skeleton screen={screen} />
+            ) : locked ? (
               <SignedOut screen={screen} />
             ) : (
               <>

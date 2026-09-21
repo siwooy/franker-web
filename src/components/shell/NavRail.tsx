@@ -8,8 +8,18 @@ import { me as meOf, useFranker } from '@/state/store';
 import { C, EASE, T } from '@/styles/theme';
 import { NAV, activeNavKey } from './nav-model';
 
+/**
+ * The two rail widths, and the one rule that matters about them: folding must
+ * not move anything. The left padding is the same either way, so the icons
+ * stay in one column; and App.tsx gives the middle column exactly the width
+ * the labels and the right rail give up, so the total width never changes and
+ * the rail's own left edge holds still.
+ */
+export const RAIL = 270;
+export const RAIL_COMPACT = 88;
+
 interface NavRailProps {
-  /** icon-only rail: under 1180px, or any time messages needs the width */
+  /** folded to icons: under 1180px, or any time messages needs the width */
   compact: boolean;
   /** tightens to 18px under 900px */
   gap: number;
@@ -24,18 +34,26 @@ export function NavRail({ compact, gap }: NavRailProps) {
   const todos = openTodoCount(data);
   const unseen = unseenCount(data);
 
+  /* Folding, not re-laying-out. The compact rail used to centre its items in a
+     78px column with 12px of padding, which slid every icon about eleven pixels
+     left on the way in and back on the way out — the rail appeared to shuffle
+     sideways rather than close. Left padding, alignment and item padding are
+     now identical in both states, so the icon column sits at the same x either
+     way and the only thing that changes is whether the labels are there. RAIL
+     and RAIL_COMPACT keep the total row width equal, so nothing to the right of
+     it moves either. */
   return (
     <nav
       style={{
         display: 'flex',
-        width: compact ? 78 : 270,
+        width: compact ? RAIL_COMPACT : RAIL,
         flex: 'none',
-        padding: compact ? '24px 12px 26px' : '24px 24px 26px 28px',
+        padding: compact ? '24px 12px 26px 28px' : '24px 24px 26px 28px',
         flexDirection: 'column',
         gap,
         height: '100%',
         borderRight: `1px solid ${C.hairline}`,
-        alignItems: compact ? 'center' : 'stretch',
+        alignItems: 'stretch',
         overflowY: 'auto',
         overflowX: 'hidden',
       }}
@@ -126,7 +144,9 @@ export function NavRail({ compact, gap }: NavRailProps) {
         style={{
           display: 'flex',
           alignItems: 'center',
-          justifyContent: 'center',
+          /* folded, the pen lines up with the icons above it instead of
+             centring itself in a narrower box and moving */
+          justifyContent: compact ? 'flex-start' : 'center',
           gap: 10,
           flex: 'none',
           border: `2px solid ${C.ink}`,
@@ -134,7 +154,7 @@ export function NavRail({ compact, gap }: NavRailProps) {
           color: C.page,
           fontSize: 17,
           fontWeight: 800,
-          padding: '13px 18px',
+          padding: compact ? '13px 10px' : '13px 18px',
           borderRadius: '16px 11px 15px 12px',
           cursor: 'pointer',
           transition: T,
@@ -173,12 +193,12 @@ export function NavRail({ compact, gap }: NavRailProps) {
               textOverflow: 'ellipsis',
             }}
           >
-            {me?.name || 'looking around'}
+            {me?.name || 'not signed in'}
           </div>
           <div style={{ fontSize: 13, color: C.quietText }}>
             {me
               ? `${me.handle} · ${plural(data.follows.filter((f) => data.clubs.some((c) => c.id === f)).length, 'club', 'clubs')}`
-              : 'say who you are'}
+              : 'sign in'}
           </div>
         </div>
       </Hover>
