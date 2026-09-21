@@ -19,7 +19,9 @@ import { C, EASE, FONT } from '@/styles/theme';
 export function SetupScreen() {
   const { ui, actions, mode } = useFranker();
   const server = mode === 'server';
-  const [page, setPage] = useState<'up' | 'in'>('up');
+  /* Sign in first. Signing up happens once; signing in happens every time a
+     browser forgets, which is the visit this sheet is usually standing in. */
+  const [page, setPage] = useState<'up' | 'in'>('in');
 
   const [name, setName] = useState('');
   const [role, setRole] = useState('');
@@ -188,7 +190,7 @@ export function SetupScreen() {
 
         {server && (
           <div style={{ display: 'flex', gap: 6 }}>
-            {(['up', 'in'] as const).map((k) => (
+            {(['in', 'up'] as const).map((k, i) => (
               <button
                 key={k}
                 type="button"
@@ -205,7 +207,9 @@ export function SetupScreen() {
                   fontSize: 14,
                   fontWeight: 800,
                   padding: '11px 12px',
-                  borderRadius: k === 'up' ? '13px 10px 12px 11px' : '10px 13px 11px 12px',
+                  /* by position rather than by name: the left tab keeps the
+                     left shape whichever of the two is sitting in it */
+                  borderRadius: i === 0 ? '13px 10px 12px 11px' : '10px 13px 11px 12px',
                   cursor: 'pointer',
                   transition: `all .35s ${EASE.scribble}`,
                 }}

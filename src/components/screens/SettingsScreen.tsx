@@ -96,7 +96,7 @@ export function SettingsScreen() {
           <Row
             title={server ? 'not signed in' : 'no profile yet'}
             sub={server ? 'sign in, or make an account' : 'say who you are and everything you make is yours'}
-            action={<Btn size="sm" onClick={actions.openMe}>say who you are</Btn>}
+            action={<Btn size="sm" onClick={actions.openMe}>{server ? 'sign in' : 'say who you are'}</Btn>}
           />
         )}
       </Section>
