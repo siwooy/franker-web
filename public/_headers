@@ -1,0 +1,6 @@
+# Cloudflare Pages reads this. /assets/* is content-hashed and immutable, and
+# the CORS header is pinned because a cached response without it once stopped
+# the entry script from running at all — see the note in vite.config.ts.
+/assets/*
+  Access-Control-Allow-Origin: *
+  Cache-Control: public, max-age=31536000, immutable
