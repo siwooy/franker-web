@@ -40,7 +40,7 @@ export const PHONE_NAV: NavEntry[] = [
  */
 export function activeNavKey(screen: Screen): string {
   if (screen === 'post') return 'feed';
-  if (screen === 'profile' || screen === 'settings') return 'you';
+  if (screen === 'profile' || screen === 'settings' || screen === 'privacy') return 'you';
   if (screen === 'logs' || screen === 'files' || screen === 'gallery') return 'explore';
   return screen;
 }

@@ -14,7 +14,7 @@ export function LogsScreen() {
     return (
       <EmptyCard
         title="no activity logs yet"
-        note="attach an activity log to a post and it lands here, ready for an advisor to check."
+        note="activity logs attached to posts appear here."
       />
     );
   }
@@ -64,7 +64,7 @@ export function FilesScreen() {
     return (
       <EmptyCard
         title="no attachments yet"
-        note="worksheets, readings and anything else you attach to a post collects here."
+        note="files attached to posts appear here."
       />
     );
   }

@@ -187,6 +187,8 @@ export function headerCopy(d: Data, ui: UiState): HeaderCopy {
       const you = me(d);
       return { title: 'settings', sub: you ? `${you.name} · ${you.handle}` : 'this device' };
     }
+    case 'privacy':
+      return { title: 'privacy', sub: 'what franker stores and who can read it' };
     case 'profile': {
       const isClub = ui.profileKind === 'club';
       const count = postsOf(d, ui.profileOf, isClub).length;

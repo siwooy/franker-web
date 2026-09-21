@@ -8,6 +8,7 @@ import { FilesScreen, LogsScreen } from '@/components/screens/LogsScreen';
 import { MessagesScreen } from '@/components/screens/MessagesScreen';
 import { NotificationsScreen } from '@/components/screens/NotificationsScreen';
 import { PostScreen } from '@/components/screens/PostScreen';
+import { PrivacyScreen } from '@/components/screens/PrivacyScreen';
 import { ProfileScreen } from '@/components/screens/ProfileScreen';
 import { SavedScreen } from '@/components/screens/SavedScreen';
 import { SettingsScreen } from '@/components/screens/SettingsScreen';
@@ -159,6 +160,7 @@ function Franker() {
                 {screen === 'notifications' && <NotificationsScreen />}
                 {screen === 'saved' && <SavedScreen />}
                 {screen === 'settings' && <SettingsScreen />}
+                {screen === 'privacy' && <PrivacyScreen />}
                 {screen === 'clubs' && <ClubsScreen />}
                 {/* gallery is a section of explore now, so /gallery routes there
                     and nothing renders a gallery screen of its own */}

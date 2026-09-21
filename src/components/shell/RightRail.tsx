@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Icon } from '@/components/icons/Icon';
 import { Avatar } from '@/components/primitives/Avatar';
 import { Btn, Field, TextButton } from '@/components/primitives/Controls';
@@ -86,7 +86,7 @@ export function RightRail() {
         {data.sessions.length === 0 && !adding && (
           <div style={{ fontSize: 13, color: C.quietText, lineHeight: 1.5 }}>
             {data.clubs.length
-              ? 'nothing booked. add a trip, a test or a work session.'
+              ? 'nothing scheduled.'
               : 'make a club and its sessions land here.'}
           </div>
         )}
@@ -222,38 +222,48 @@ export function RightRail() {
         ) : (
           <div style={{ fontSize: 13, color: C.quietText, lineHeight: 1.5 }}>
             {data.clubs.length
-              ? 'you follow every club at your school. new ones show up here.'
-              : 'no clubs yet — make one from the clubs tab.'}
+              ? 'you follow every club at your school.'
+              : 'no clubs yet.'}
           </div>
         )}
       </section>
 
-      <div style={{ fontSize: 12, fontWeight: 600, color: C.quietText, lineHeight: 1.9, flex: 'none' }}>
-        franker for schools
+      {/* franker is not run by a school and does not speak for one, so the
+          footer no longer says it is. two links and the year. */}
+      <footer
+        style={{ fontSize: 12, fontWeight: 600, color: C.quietText, lineHeight: 1.9, flex: 'none' }}
+      >
+        <FootLink onClick={() => actions.go('privacy')}>privacy</FootLink>
+        {' · '}
+        <FootLink onClick={() => actions.go('settings')}>settings</FootLink>
         <br />
-        lab safety · club rules · ask a teacher
-        <br />
-        <Hover
-          as="button"
-          type="button"
-          onClick={() => actions.go('settings')}
-          style={{
-            border: 'none',
-            background: 'none',
-            padding: 0,
-            fontFamily: 'inherit',
-            fontSize: 12,
-            fontWeight: 700,
-            color: C.quietText,
-            cursor: 'pointer',
-            transition: `color .35s ${EASE.scribble}`,
-          }}
-          hoverStyle={{ color: C.ink }}
-        >
-          settings
-        </Hover>
-      </div>
+        franker · an independent project
+      </footer>
     </aside>
+  );
+}
+
+function FootLink({ children, onClick }: { children: ReactNode; onClick: () => void }) {
+  return (
+    <Hover
+      as="button"
+      type="button"
+      onClick={onClick}
+      style={{
+        border: 'none',
+        background: 'none',
+        padding: 0,
+        fontFamily: 'inherit',
+        fontSize: 12,
+        fontWeight: 700,
+        color: C.quietText,
+        cursor: 'pointer',
+        transition: `color .35s ${EASE.scribble}`,
+      }}
+      hoverStyle={{ color: C.ink }}
+    >
+      {children}
+    </Hover>
   );
 }
 

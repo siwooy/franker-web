@@ -82,7 +82,7 @@ export function Composer() {
         }}
       >
         <span style={{ fontSize: 13.5, color: C.quietText, minWidth: 0 }}>
-          you're looking around — anyone can read
+          you are not signed in
         </span>
         {/* still 44 tall: the bar around it gets slimmer, the tap target does not */}
         <Btn size="sm" variant="secondary" onClick={actions.openMe} style={{ minHeight: 44 }}>
@@ -95,8 +95,8 @@ export function Composer() {
   if (!data.clubs.length) {
     return (
       <EmptyCard
-        title="make a club first"
-        note="franker leads with the club, not the person. create one and the composer opens up."
+        title="no clubs yet"
+        note="posts are made to a club. create one to start posting."
         action={<Btn onClick={() => actions.go('clubs')}>new club</Btn>}
       />
     );
@@ -106,8 +106,8 @@ export function Composer() {
   if (!mine.length) {
     return (
       <EmptyCard
-        title="you post to a club, and you're not in one yet"
-        note="ask to join one from its page, or start your own. posts belong to a club, never to a person on their own."
+        title="you are not in a club yet"
+        note="join a club from its page, or create your own."
         action={<Btn onClick={() => actions.go('explore')}>find a club</Btn>}
       />
     );
@@ -362,7 +362,7 @@ export function Composer() {
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           rows={2}
-          placeholder="share what your club got up to"
+          placeholder="write a post"
           style={{
             width: '100%',
             resize: 'none',

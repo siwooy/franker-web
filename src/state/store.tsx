@@ -204,8 +204,32 @@ export function unseenNotices(data: Data): Notice[] {
   return data.notices.filter((n) => n.createdAt > data.noticesSeenAt);
 }
 
+/** the club or person a thread is about; a group is about nobody in particular */
 export function threadTitleId(t: Thread): ID {
   return (t.kind === 'room' ? t.clubId : t.personId) || '';
+}
+
+/** everyone in a thread except you */
+export function threadOthers(data: Data, t: Thread): Person[] {
+  return t.memberIds
+    .filter((id) => id !== data.meId)
+    .map((id) => personById(data, id))
+    .filter((p): p is Person => !!p);
+}
+
+/**
+ * What a thread is called. A room is the club, a dm is the person, and a
+ * group is whatever it was named — or, if it was never named, the people in
+ * it, which is what everyone calls an unnamed group anyway.
+ */
+export function threadName(data: Data, t: Thread): string {
+  if (t.kind === 'room') return clubById(data, t.clubId)?.name || 'a club';
+  if (t.kind === 'dm') return personById(data, t.personId)?.name || 'someone';
+  if (t.title) return t.title;
+  const names = threadOthers(data, t).map((p) => p.name.split(' ')[0]);
+  if (!names.length) return 'group';
+  if (names.length <= 3) return names.join(', ');
+  return `${names.slice(0, 2).join(', ')} and ${names.length - 2} more`;
 }
 
 export function isUnread(data: Data, t: Thread): boolean {
@@ -284,6 +308,8 @@ export interface FrankerActions {
   closeThread: () => void;
   threadWith: (personId: ID) => void;
   threadForClub: (clubId: ID) => void;
+  threadWithPeople: (personIds: ID[], title: string) => void;
+  renameThread: (threadId: ID, title: string) => void;
 
   /** run something that needs a profile, asking for one first if there isn't one */
   requireMe: (reason: string, run: () => void) => void;
@@ -545,18 +571,19 @@ export function FrankerProvider({
         kind === 'dm' ? t.personId === subjectId : t.clubId === subjectId,
       );
       if (existing) return existing.id;
+      /* a room is for everyone in the club; a dm is the two of you */
+      const others = kind === 'dm' ? [subjectId] : clubById(d, subjectId)?.memberIds || [];
       const thread: Thread = {
         id: uid(),
         kind,
         personId: kind === 'dm' ? subjectId : undefined,
         clubId: kind === 'room' ? subjectId : undefined,
+        memberIds: [...new Set([d.meId || '', ...others].filter(Boolean))],
         msgs: [],
         readAt: Date.now(),
       };
-      /* a room is for everyone in the club; a dm is the two of you */
-      const participants = kind === 'dm' ? [subjectId] : clubById(d, subjectId)?.memberIds || [];
       patchData((prev) => ({ threads: [thread, ...prev.threads] }));
-      remote(backend.write.createThread(thread, participants));
+      remote(backend.write.createThread(thread, others));
       return thread.id;
     };
 
@@ -1000,6 +1027,37 @@ export function FrankerProvider({
         setUi({ screen: 'messages' });
         window.setTimeout(() => openThread(id), 30);
       },
+      /**
+       * A group. Unlike a dm or a room it is never reused — two people can
+       * want two different groups with the same three members, and the thing
+       * that tells them apart is the name, which is theirs to pick.
+       */
+      threadWithPeople: (personIds, title) => {
+        const d = dataRef.current;
+        const others = [...new Set(personIds.filter((p) => p && p !== d.meId))];
+        if (!others.length) return;
+        const thread: Thread = {
+          id: uid(),
+          kind: 'group',
+          title: title.trim() || undefined,
+          memberIds: [...new Set([d.meId || '', ...others].filter(Boolean))],
+          msgs: [],
+          readAt: Date.now(),
+        };
+        patchData((prev) => ({ threads: [thread, ...prev.threads] }));
+        remote(backend.write.createThread(thread, others));
+        setUi({ screen: 'messages' });
+        window.setTimeout(() => openThread(thread.id), 30);
+      },
+      renameThread: (threadId, title) => {
+        const clean = title.trim();
+        patchData((d) => ({
+          threads: d.threads.map((t) =>
+            t.id === threadId ? { ...t, title: clean || undefined } : t,
+          ),
+        }));
+        remote(backend.write.renameThread(threadId, clean));
+      },
       sendMsg: () => {
         const s = uiRef.current;
         const text = s.msgDraft.trim();
@@ -1185,6 +1243,7 @@ export function FrankerProvider({
       revokeInvite: 'withdraw an invitation',
       threadWith: 'send a message',
       threadForClub: 'open a club room',
+      threadWithPeople: 'start a group chat',
       sendMsg: 'send a message',
       shareTo: 'share a post',
       addTodo: 'add a todo',

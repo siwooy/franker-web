@@ -78,6 +78,7 @@ recoverable by running the whole set again.
 | `0005_saves_notices_realtime.sql` | saved posts, timestamps the notifications screen needs, realtime |
 | `0006_joining.sql` | invitations and join requests — the door on a club |
 | `0007_public_reading.sql` | lets `anon` **read** the school's tables, so looking around works without an account |
+| `0008_group_chats.sql` | a third kind of thread — any number of people, named by whoever started it |
 
 Either paste each file into the SQL editor in order, or from a checkout:
 

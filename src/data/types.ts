@@ -12,6 +12,7 @@ export type Screen =
   | 'todo'
   | 'saved'
   | 'settings'
+  | 'privacy'
   | 'profile'
   | 'post';
 
@@ -121,13 +122,24 @@ export interface Message {
   sharePostId?: ID;
 }
 
+/**
+ * A dm, a club's room, or a group.
+ *
+ * All three are the same thing with a different subject: two people, a club,
+ * or a name somebody typed. `memberIds` is everyone in the thread including
+ * you, which is what a group is named from when it has no title.
+ */
 export interface Thread {
   id: ID;
-  kind: 'dm' | 'room';
-  /** dm */
+  kind: 'dm' | 'room' | 'group';
+  /** dm: the other person */
   personId?: ID;
-  /** club room */
+  /** club room: the club */
   clubId?: ID;
+  /** group: what it is called, if it was given a name */
+  title?: string;
+  /** everyone in it, you included */
+  memberIds: ID[];
   msgs: Message[];
   /** everything before this is read */
   readAt: number;

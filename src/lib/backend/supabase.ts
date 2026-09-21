@@ -554,6 +554,7 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
           id: thread.id,
           kind: thread.kind,
           club_id: thread.kind === 'room' ? thread.clubId : null,
+          title: thread.kind === 'group' ? thread.title || null : null,
           created_by: meNow,
         }),
       );
@@ -569,6 +570,10 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
           { ignoreDuplicates: true },
         ),
       );
+    },
+    renameThread: async (threadId, title) => {
+      need();
+      await run('chat', sb.from('threads').update({ title }).eq('id', threadId));
     },
     sendMessage: async (threadId, message) => {
       const meNow = need();

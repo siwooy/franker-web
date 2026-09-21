@@ -10,9 +10,9 @@ import { me as meOf, useFranker } from '@/state/store';
 import { C, EASE } from '@/styles/theme';
 
 /**
- * Laid out like x's settings: your account, your data, then about. Only the
- * rows that mean something here are shown — on this device there is no
- * password to change, with a server there is nothing to wipe.
+ * Your account, your data, privacy. Only the rows that mean something here are
+ * shown — on this device there is no password to change, and with a server
+ * there is nothing to wipe.
  */
 export function SettingsScreen() {
   const { data, actions, mode } = useFranker();
@@ -68,7 +68,7 @@ export function SettingsScreen() {
               <>
                 <Row
                   title="username"
-                  sub={`you're ${you.handle} · how people find and message you`}
+                  sub={you.handle}
                   action={<TextButton onClick={() => setPanel(panel === 'username' ? 'none' : 'username')}>change</TextButton>}
                 />
                 {panel === 'username' && <UsernamePanel current={usernameOf(you.handle)} onDone={() => setPanel('none')} />}
@@ -81,7 +81,7 @@ export function SettingsScreen() {
                 {panel === 'password' && <PasswordPanel onDone={() => setPanel('none')} />}
                 <Row
                   title="sign out"
-                  sub="this device forgets you; your clubs and posts stay on the server"
+                  sub="your posts, clubs and messages stay on the server"
                   action={
                     <Btn size="sm" variant="secondary" onClick={() => void actions.signOut()}>
                       <Icon name="leave" size={15} stroke={2} />
@@ -95,7 +95,7 @@ export function SettingsScreen() {
         ) : (
           <Row
             title={server ? 'not signed in' : 'no profile yet'}
-            sub={server ? 'sign in, or make an account' : 'say who you are and everything you make is yours'}
+            sub={server ? 'sign in, or make an account' : 'no profile on this device yet'}
             action={<Btn size="sm" onClick={actions.openMe}>{server ? 'sign in' : 'say who you are'}</Btn>}
           />
         )}
@@ -104,13 +104,13 @@ export function SettingsScreen() {
       <Section title="your data" icon="file">
         <Row
           title="export my data"
-          sub="everything franker knows, as one json file"
+          sub="everything franker holds about you, as one json file"
           action={<TextButton onClick={actions.exportEverything}>export</TextButton>}
         />
         {server && backend.hasLocalData() && (
           <Row
             title="upload what's on this device"
-            sub="clubs, posts, files, todos and sessions made here before there was a server. once."
+            sub="clubs, posts, files, todos and sessions made here before there was a server. this can be done once."
             action={
               <Btn size="sm" onClick={() => actions.requireMe('upload what is on this device', () => void upload())} disabled={importing}>
                 {importing ? 'uploading…' : 'upload'}
@@ -139,13 +139,16 @@ export function SettingsScreen() {
         )}
       </Section>
 
-      <Section title="about" icon="lines">
+      <Section title="privacy" icon="lines">
         <Row
-          title="franker for schools"
-          sub={server ? 'your school runs its own copy. posts are readable by everyone signed in; messages by the people in them.' : 'everything stays in this browser until you export it. nothing is sent anywhere.'}
+          title="privacy policy"
+          sub={
+            server
+              ? 'what franker stores, who can read it, and how to get it back'
+              : 'nothing leaves this browser'
+          }
+          action={<TextButton onClick={() => actions.go('privacy')}>read</TextButton>}
         />
-        <Row title="the design" sub="three greys, one typeface, hand-drawn corners, one curve. drizzly release." />
-        <Row title="lab safety · club rules · ask a teacher" sub="franker is a place to show your work, not a place to be alone with a problem." />
       </Section>
     </div>
   );
