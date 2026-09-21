@@ -1,4 +1,4 @@
-import type { CSSProperties, InputHTMLAttributes, MouseEvent, ReactNode } from 'react';
+import type { CSSProperties, InputHTMLAttributes, MouseEvent, ReactNode, Ref } from 'react';
 import { Hover } from '@/lib/hover';
 import { C, EASE, T } from '@/styles/theme';
 
@@ -6,7 +6,9 @@ import { C, EASE, T } from '@/styles/theme';
 export function Field({
   style,
   ...rest
-}: InputHTMLAttributes<HTMLInputElement> & { style?: CSSProperties }) {
+  /* react 19 hands a function component its ref like any other prop; it is
+     declared here so the sign-in form can read what the browser filled in */
+}: InputHTMLAttributes<HTMLInputElement> & { style?: CSSProperties; ref?: Ref<HTMLInputElement> }) {
   return (
     <input
       {...rest}

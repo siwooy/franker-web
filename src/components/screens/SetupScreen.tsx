@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Avatar } from '@/components/primitives/Avatar';
 import { Btn, Field, Label, TextButton } from '@/components/primitives/Controls';
 import { backend } from '@/lib/backend';
@@ -33,6 +33,27 @@ export function SetupScreen() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [free, setFree] = useState<'unknown' | 'checking' | 'free' | 'taken' | 'bad'>('unknown');
+
+  /**
+   * Autofill, which react cannot see.
+   *
+   * The browser fills a saved login as this opens, fires nothing, and for a
+   * password keeps the value to itself until the page is touched. So `email`
+   * and `password` stay '' while the fields visibly hold a login, and the
+   * button sits disabled on top of it. Landing on sign in put that in front of
+   * everybody who has an account.
+   *
+   * Two halves: the named animation in global.css says a field was filled, so
+   * the button can stop being disabled about it; and submit reads the inputs
+   * rather than the state, because pressing the button is the touch that makes
+   * a filled password readable.
+   */
+  const emailRef = useRef<HTMLInputElement>(null);
+  const passRef = useRef<HTMLInputElement>(null);
+  const [filled, setFilled] = useState({ email: false, password: false });
+  const onFill = (k: 'email' | 'password') => (e: React.AnimationEvent<HTMLInputElement>) => {
+    if (e.animationName === 'frankerAutofilled') setFilled((f) => (f[k] ? f : { ...f, [k]: true }));
+  };
 
   useEffect(() => {
     if (!avatar) {
@@ -78,7 +99,8 @@ export function SetupScreen() {
   const canUp = server
     ? !!name.trim() && free === 'free' && /\S+@\S+\.\S+/.test(email) && password.length >= 8
     : !!name.trim();
-  const canIn = /\S+@\S+\.\S+/.test(email) && password.length > 0;
+  const canIn =
+    (/\S+@\S+\.\S+/.test(email) || filled.email) && (password.length > 0 || filled.password);
 
   const submit = async () => {
     if (busy) return;
@@ -86,8 +108,14 @@ export function SetupScreen() {
     setBusy(true);
     try {
       if (server && page === 'in') {
-        if (!canIn) return;
-        await actions.signIn(email.trim(), password);
+        /* the inputs, not the state — see the note by the refs */
+        const mail = (emailRef.current?.value || email).trim();
+        const pass = passRef.current?.value || password;
+        if (!/\S+@\S+\.\S+/.test(mail) || !pass) {
+          setError('an email and a password, please');
+          return;
+        }
+        await actions.signIn(mail, pass);
       } else {
         if (!canUp) return;
         await actions.signUp({
@@ -278,10 +306,12 @@ export function SetupScreen() {
             <>
               <Label>email</Label>
               <Field
+                ref={emailRef}
                 autoFocus={page === 'in'}
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
+                onAnimationStart={onFill('email')}
                 onKeyDown={onEnter}
                 placeholder="mira@school.example"
                 autoComplete="email"
@@ -289,9 +319,11 @@ export function SetupScreen() {
               />
               <Label>{page === 'in' ? 'password' : 'password · 8 or more'}</Label>
               <Field
+                ref={passRef}
                 type="password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
+                onAnimationStart={onFill('password')}
                 onKeyDown={onEnter}
                 placeholder={page === 'in' ? 'your password' : 'something only you know'}
                 autoComplete={page === 'in' ? 'current-password' : 'new-password'}
