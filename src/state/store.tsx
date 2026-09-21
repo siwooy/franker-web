@@ -86,9 +86,13 @@ export interface UiState {
   todoDraft: string;
   todoClub: ID | null;
 
-  /** the "who are you?" sheet — opened by trying to do something, not by arriving */
+  /** the account sheet — opened by a screen that needs a name, or an action that does */
   setupOpen: boolean;
-  /** what the sheet is standing in the way of, so the copy can say so */
+  /**
+   * What the sheet is standing in the way of. The sheet no longer paints it —
+   * it is the form and nothing else now — but the queue still records it, so
+   * it stays the one place to look when asking why the sheet opened.
+   */
   setupReason: string;
 }
 
@@ -558,9 +562,9 @@ export function FrankerProvider({
 
     /**
      * Anything that writes needs to know who you are. Rather than walling off
-     * the whole app at boot, the call queues itself, the "who are you?" sheet
-     * opens saying what it is standing in the way of, and the queued call runs
-     * itself once the profile exists (see the effect below the memo).
+     * the whole app at boot, the call queues itself, the account sheet opens,
+     * and the queued call runs itself once the profile exists (see the effect
+     * below the memo).
      */
     const gate = (reason: string, run: () => void) => {
       if (meNow()) {

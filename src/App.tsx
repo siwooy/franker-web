@@ -13,7 +13,7 @@ import { SavedScreen } from '@/components/screens/SavedScreen';
 import { SettingsScreen } from '@/components/screens/SettingsScreen';
 import { SetupScreen } from '@/components/screens/SetupScreen';
 import { TodoScreen } from '@/components/screens/TodoScreen';
-import { SignedOut, lockedReason } from '@/components/primitives/SignedOut';
+import { SignedOut } from '@/components/primitives/SignedOut';
 import { NavRail } from '@/components/shell/NavRail';
 import { PhoneTabBar, PhoneTopBar } from '@/components/shell/PhoneBars';
 import { RightRail } from '@/components/shell/RightRail';
@@ -69,14 +69,16 @@ function Franker() {
      that bought nothing: you opened messages, read that messages need a name,
      and pressed a button to be told the same thing again.
 
-     The plate is still underneath, for whoever closes the sheet and wants to
-     know what they just turned down. The effect only runs when the screen
-     does, so that dismissal holds — until you go somewhere else and come back,
-     which is a fresh answer to the same question. Boot has to finish first:
-     until the session resolves, everybody looks signed out. */
+     The plate is still underneath, and it is where the explaining happens —
+     the sheet is the form and says nothing about why it opened, so the answer
+     is the page behind it, for whoever closes the sheet and wants one. The
+     effect only runs when the screen does, so that dismissal holds — until you
+     go somewhere else and come back, which is a fresh answer to the same
+     question. Boot has to finish first: until the session resolves, everybody
+     looks signed out. */
   useEffect(() => {
     if (ui.booting || !locked) return;
-    actions.setUi({ setupOpen: true, setupReason: lockedReason(screen) });
+    actions.setUi({ setupOpen: true, setupReason: screen });
     // closing is the sheet's own business; reopening is not
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [screen, locked, ui.booting]);
