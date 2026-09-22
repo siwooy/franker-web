@@ -85,6 +85,8 @@ recoverable by running the whole set again.
 | `0012_club_admins.sql` | only an administrator takes somebody off a roster; the creator is one |
 | `0013_club_handles.sql` | gives every club an @tag, so a club can be mentioned like a person |
 | `0014_bigger_pictures.sql` | raises the avatars bucket to 12MB and takes heic, avif, bmp and tiff |
+| `0015_start_thread.sql` | **required** — makes a thread and its people in one transaction; without it messaging is broken |
+| `0016_the_school.sql` | the club everybody is in: no admin, no editing, nobody removed |
 
 Either paste each file into the SQL editor in order, or from a checkout:
 
