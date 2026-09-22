@@ -19,14 +19,14 @@ export function RichText({ text, style }: { text: string; style?: CSSProperties 
   return (
     <span style={style}>
       {parts.map((part, i) =>
-        part.personId ? (
+        part.personId || part.clubId ? (
           <Hover
             key={i}
             as="button"
             type="button"
             onClick={(e: React.MouseEvent) => {
               e.stopPropagation();
-              actions.openProfile(part.personId!);
+              actions.openProfile((part.personId || part.clubId)!, !part.personId);
             }}
             style={{
               border: 'none',

@@ -60,6 +60,7 @@ export interface Writes {
   deleteClub(id: ID): Promise<void>;
   addMember(clubId: ID, person: Person, roomThreadId: ID | null): Promise<void>;
   removeMember(clubId: ID, personId: ID): Promise<void>;
+  setClubAdmin(clubId: ID, personId: ID, on: boolean): Promise<void>;
   /**
    * The three ways into a club. None of these writes the roster directly —
    * on a server every one is a security definer function that checks the
@@ -147,6 +148,7 @@ export const NO_WRITES: Writes = {
   deleteClub: async () => undefined,
   addMember: async () => undefined,
   removeMember: async () => undefined,
+  setClubAdmin: async () => undefined,
   inviteToClub: async () => undefined,
   answerInvite: async () => undefined,
   revokeInvite: async () => undefined,

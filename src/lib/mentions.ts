@@ -28,6 +28,17 @@ export interface TextPart {
   text: string;
   /** set when this part is an @mention that resolves to somebody real */
   personId?: ID;
+  /** or to a club — @optics is the club, not a person, when only the club has it */
+  clubId?: ID;
+}
+
+/** what an @handle can turn out to be */
+export interface Tagged {
+  id: ID;
+  name: string;
+  handle: string;
+  avatarId?: ID;
+  club: boolean;
 }
 
 /** the word being typed at the caret, when it is an @mention and nothing else */
@@ -43,17 +54,41 @@ export function mentionAtCaret(value: string, caret: number): { query: string; f
   return { query: query.toLowerCase(), from: at };
 }
 
-/** everyone whose handle or name starts the way this mention does */
-export function mentionMatches(data: Data, query: string, limit = 6) {
+/** everybody and every club taggable by @, people first */
+export function taggable(data: Data): Tagged[] {
+  return [
+    ...data.people.map((p) => ({
+      id: p.id,
+      name: p.name,
+      handle: p.handle,
+      avatarId: p.avatarId,
+      club: false,
+    })),
+    ...data.clubs
+      .filter((c) => !!c.handle)
+      .map((c) => ({ id: c.id, name: c.name, handle: c.handle!, avatarId: c.avatarId, club: true })),
+  ];
+}
+
+/**
+ * Everyone whose handle or name starts the way this mention does. People rank
+ * above clubs at the same score, which is also the tie-break when a person and
+ * a club share a handle — the two namespaces are separate on the server and
+ * something has to win here.
+ */
+export function mentionMatches(data: Data, query: string, limit = 6): Tagged[] {
   const q = query.toLowerCase();
   const rank = (handle: string, name: string) =>
     handle.startsWith(q) ? 0 : name.startsWith(q) ? 1 : handle.includes(q) || name.includes(q) ? 2 : -1;
-  return data.people
-    .map((p) => ({ p, at: rank(p.handle.replace(/^@/, '').toLowerCase(), p.name.toLowerCase()) }))
+  return taggable(data)
+    .map((t) => ({ t, at: rank(t.handle.replace(/^@/, '').toLowerCase(), t.name.toLowerCase()) }))
     .filter((x) => q === '' || x.at >= 0)
-    .sort((a, b) => a.at - b.at || a.p.name.localeCompare(b.p.name))
+    .sort(
+      (a, b) =>
+        a.at - b.at || Number(a.t.club) - Number(b.t.club) || a.t.name.localeCompare(b.t.name),
+    )
     .slice(0, limit)
-    .map((x) => x.p);
+    .map((x) => x.t);
 }
 
 /** replace the mention being typed with a whole one, and say where the caret goes */
@@ -84,9 +119,10 @@ export function splitMentions(data: Data, text: string): TextPart[] {
     const [whole, lead, handle] = m;
     const start = (m.index ?? 0) + lead.length;
     const who = personByHandle(data, handle);
-    if (!who) continue;
+    const club = who ? undefined : clubByHandle(data, handle);
+    if (!who && !club) continue;
     if (start > last) parts.push({ text: text.slice(last, start) });
-    parts.push({ text: `@${handle}`, personId: who.id });
+    parts.push({ text: `@${handle}`, personId: who?.id, clubId: club?.id });
     last = (m.index ?? 0) + whole.length;
   }
   if (last < text.length) parts.push({ text: text.slice(last) });
@@ -96,6 +132,11 @@ export function splitMentions(data: Data, text: string): TextPart[] {
 export function personByHandle(data: Data, handle: string) {
   const want = handle.replace(/^@/, '').toLowerCase();
   return data.people.find((p) => p.handle.replace(/^@/, '').toLowerCase() === want);
+}
+
+export function clubByHandle(data: Data, handle: string) {
+  const want = handle.replace(/^@/, '').toLowerCase();
+  return data.clubs.find((c) => (c.handle || '').replace(/^@/, '').toLowerCase() === want);
 }
 
 /**

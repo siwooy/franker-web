@@ -32,7 +32,7 @@ import {
 } from '@/data/types';
 import { backend, type ImportSummary, type SignUpInput } from '@/lib/backend';
 import { deleteFile, putFile } from '@/lib/files';
-import { handleFor, handleOf, joinedStamp, uid } from '@/lib/format';
+import { handleFor, handleForClub, handleOf, joinedStamp, uid } from '@/lib/format';
 import { pathOf, routeOf } from '@/lib/route';
 
 export interface FrankerProps {
@@ -303,12 +303,14 @@ export interface FrankerActions {
 
   setPostTo: (id: ID) => void;
   saveProfile: (patch: Partial<Person>) => void;
-  createClub: (input: { name: string; where: string; avatarId?: ID }) => Club;
+  createClub: (input: { name: string; where: string; avatarId?: ID; handle?: string }) => Club;
   updateClub: (id: ID, patch: Partial<Club>) => void;
   deleteClub: (id: ID) => void;
   /** local only: a name written on the roster of a club on this device */
   addMember: (clubId: ID, who: { name: string } | { personId: ID }) => Person | undefined;
   removeMember: (clubId: ID, personId: ID) => void;
+  /** an admin's to give — see isAdminOf in lib/derive */
+  setClubAdmin: (clubId: ID, personId: ID, on: boolean) => void;
 
   /* The three ways into a club, and the two ways to answer one. Nothing here
      writes a roster directly — that is the point. */
@@ -702,14 +704,19 @@ export function FrankerProvider({
         if (existing) remote(backend.write.saveProfile(next, patch));
       },
 
-      createClub: ({ name, where, avatarId }) => {
+      createClub: ({ name, where, avatarId, handle }) => {
         const owner = meNow() || LOCAL_ME;
         const club: Club = {
           id: uid(),
           name,
+          /* a club with no tag cannot be talked about, so one is guessed from
+             the name rather than left empty and never filled in */
+          handle: `@${(handle || handleForClub(name)).replace(/^@/, '')}`,
           where,
           avatarId,
           memberIds: [owner],
+          /* whoever makes a club administers it — 0012 says the same on the server */
+          adminIds: [owner],
           createdAt: Date.now(),
           createdBy: owner,
         };
@@ -772,10 +779,31 @@ export function FrankerProvider({
       removeMember: (clubId, personId) => {
         patchData((d) => ({
           clubs: d.clubs.map((c) =>
-            c.id === clubId ? { ...c, memberIds: c.memberIds.filter((m) => m !== personId) } : c,
+            c.id === clubId
+              ? {
+                  ...c,
+                  memberIds: c.memberIds.filter((m) => m !== personId),
+                  adminIds: c.adminIds.filter((m) => m !== personId),
+                }
+              : c,
           ),
         }));
         remote(backend.write.removeMember(clubId, personId));
+      },
+      setClubAdmin: (clubId, personId, on) => {
+        patchData((d) => ({
+          clubs: d.clubs.map((c) =>
+            c.id === clubId
+              ? {
+                  ...c,
+                  adminIds: on
+                    ? [...new Set([...c.adminIds, personId])]
+                    : c.adminIds.filter((m) => m !== personId),
+                }
+              : c,
+          ),
+        }));
+        remote(backend.write.setClubAdmin(clubId, personId, on));
       },
 
       inviteToClub: (clubId, who) => {
