@@ -79,7 +79,14 @@ export interface Writes {
   addComment(postId: ID, comment: Comment): Promise<void>;
   setCommentLike(commentId: ID, on: boolean): Promise<void>;
   vote(itemId: ID, optionId: ID | null): Promise<void>;
-  createThread(thread: Thread, participantIds: ID[]): Promise<void>;
+  /**
+   * Makes the thread and everybody in it in one call, and hands back the id to
+   * open — which is the one it was given, or the room or dm that already
+   * existed. It used to be two writes from the client; when the second failed
+   * the first stayed, invisible to everyone, and for a club room the unique
+   * index then blocked the real one forever.
+   */
+  createThread(thread: Thread, participantIds: ID[]): Promise<ID>;
   renameThread(threadId: ID, title: string): Promise<void>;
   sendMessage(threadId: ID, message: Message): Promise<void>;
   markRead(threadId: ID, at: number): Promise<void>;
@@ -161,7 +168,7 @@ export const NO_WRITES: Writes = {
   addComment: async () => undefined,
   setCommentLike: async () => undefined,
   vote: async () => undefined,
-  createThread: async () => undefined,
+  createThread: async (thread) => thread.id,
   renameThread: async () => undefined,
   sendMessage: async () => undefined,
   markRead: async () => undefined,

@@ -8,7 +8,7 @@ import { Dropdown } from '@/components/primitives/Dropdown';
 import { JoinButton } from '@/components/primitives/JoinButton';
 import { BANNER_PRESETS, Banner, BannerArt } from '@/components/primitives/Banner';
 import type { ID, PostItem, ProfileTab } from '@/data/types';
-import { isAdminOf, isMemberOf, pendingInvitesOf, pendingRequestsOf } from '@/lib/derive';
+import { isAdminOf, pendingInvitesOf, pendingRequestsOf } from '@/lib/derive';
 import { IMAGE_ACCEPT, pickFiles, putFile, shrinkImage } from '@/lib/files';
 import {
   USERNAME_RULE,
@@ -55,8 +55,18 @@ export function ProfileScreen() {
   const club = isClub ? clubById(data, ui.profileOf) : undefined;
   const person = isClub ? undefined : personById(data, ui.profileOf);
   const isMe = !isClub && isMeOf(data, ui.profileOf);
+  /**
+   * Who may change this page.
+   *
+   * These used to be `isMe || isClub` — true for *any* club, so the edit row,
+   * the delete row and the avatar picker were offered on a club you had never
+   * heard of. The server refuses all of it, so nothing could actually happen;
+   * what you got was a control that did nothing, which is worse than no
+   * control. A club's page is editable by its administrators and nobody else.
+   */
+  const canEditClub = !!club && isAdminOf(data, club.id);
   /* on a server only the person who made a club can delete it */
-  const canDelete = !!club && (!club.createdBy || club.createdBy === data.meId);
+  const canDelete = canEditClub && !!club && (!club.createdBy || club.createdBy === data.meId);
   const name = club?.name || person?.name || '';
   const tab = ui.profileTab;
   const phone = vw < 560;
@@ -127,7 +137,7 @@ export function ProfileScreen() {
   /* The banner. Yours to change on your own page, and a club's to change by
      anyone in it — the same rule the avatar beside it already follows. */
   const subject = club || person;
-  const canEditBanner = isClub ? !!club && isMemberOf(data, club.id) : isMe;
+  const canEditBanner = isClub ? canEditClub : isMe;
   const saveBanner = (patch: { banner?: string; bannerId?: ID }) => {
     if (isClub && club) actions.updateClub(club.id, patch);
     else if (isMe) actions.saveProfile(patch);
@@ -221,8 +231,8 @@ export function ProfileScreen() {
               radius="26px 20px 24px 22px"
               border={`3px solid ${C.page}`}
               bg={isMe || isClub ? C.ink : C.quiet}
-              onClick={isMe || isClub ? pickAvatar : undefined}
-              title={isMe || isClub ? 'change the picture' : name}
+              onClick={isMe || canEditClub ? pickAvatar : undefined}
+              title={isMe || canEditClub ? 'change the picture' : name}
             />
           </div>
 
@@ -247,7 +257,7 @@ export function ProfileScreen() {
                 <Icon name="dots" size={17} />
               </QuietSquare>
               <Dropdown open={menuOpen} onClose={() => setMenuOpen(false)} anchorRef={moreBtn} width={200}>
-                  {(isMe || isClub) && (
+                  {(isMe || canEditClub) && (
                     <MenuRow
                       onClick={() => {
                         setMenuOpen(false);
@@ -989,7 +999,9 @@ function Members({ clubId }: { clubId: string }) {
               </TextButton>
             )}
             {id === data.meId ? (
-              !lastAdmin && <TextButton onClick={() => actions.removeMember(clubId, id)}>leave</TextButton>
+              !lastAdmin && !club.general && (
+                <TextButton onClick={() => actions.removeMember(clubId, id)}>leave</TextButton>
+              )
             ) : (
               iAmAdmin && <TextButton onClick={() => actions.removeMember(clubId, id)}>remove</TextButton>
             )}

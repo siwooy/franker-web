@@ -59,6 +59,12 @@ export interface Club {
   memberIds: ID[];
   /** the members who can take somebody off the roster; the creator starts as one */
   adminIds: ID[];
+  /**
+   * The one club everybody is in from the moment they sign up. It has no
+   * administrator and cannot be edited, joined or left by anybody's decision —
+   * it is somewhere to post, not somewhere with a door.
+   */
+  general?: boolean;
   createdAt: number;
   /** who made it; on a server only they can delete it */
   createdBy?: ID;
