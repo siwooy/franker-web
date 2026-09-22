@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { Dropdown } from '@/components/primitives/Dropdown';
 import { Icon, type IconName } from '@/components/icons/Icon';
 import { Avatar } from '@/components/primitives/Avatar';
 import { Btn, EmptyCard, TextButton } from '@/components/primitives/Controls';
@@ -26,6 +27,9 @@ const MASK = 'linear-gradient(90deg, rgba(0,0,0,0) 0, #000 9px, #000 calc(100% -
 
 export function Composer() {
   const { data, ui, actions, composerRef, vw, mode } = useFranker();
+  const clubBtn = useRef<HTMLElement>(null);
+  const contribBtn = useRef<HTMLElement>(null);
+  const moreBtn = useRef<HTMLElement>(null);
   const you = me(data);
   /* same gutters as PostCard, so the composer and the first post line up */
   const narrow = vw < 560;
@@ -185,6 +189,7 @@ export function Composer() {
             <Hover
               as="button"
               type="button"
+              ref={clubBtn}
               onClick={() => actions.setUi({ clubMenu: !ui.clubMenu })}
               style={{
                 display: 'flex',
@@ -218,8 +223,15 @@ export function Composer() {
               />
             </Hover>
 
-            {ui.clubMenu && (
-              <Menu style={{ top: 'calc(100% + 7px)', minWidth: 230, borderRadius: '16px 11px 15px 12px' }}>
+            {(
+              <Menu
+                open={ui.clubMenu}
+                onClose={() => actions.setUi({ clubMenu: false })}
+                anchorRef={clubBtn}
+                align="left"
+                width={230}
+                style={{ borderRadius: '16px 11px 15px 12px' }}
+              >
                 <MenuLabel>your clubs</MenuLabel>
                 {mine.map((c) => {
                   const on = data.postTo === c.id;
@@ -260,6 +272,7 @@ export function Composer() {
             <Hover
               as="button"
               type="button"
+              ref={contribBtn}
               onClick={() => actions.setUi({ contribMenu: !ui.contribMenu })}
               style={{
                 display: 'flex',
@@ -281,15 +294,14 @@ export function Composer() {
               {ui.contributors.length ? `${ui.contributors.length} contributors` : 'add contributors'}
             </Hover>
 
-            {ui.contribMenu && (
+            {(
               <Menu
-                style={{
-                  top: 'calc(100% + 7px)',
-                  minWidth: 236,
-                  maxHeight: 268,
-                  overflow: 'auto',
-                  borderRadius: '15px 11px 14px 12px',
-                }}
+                open={ui.contribMenu}
+                onClose={() => actions.setUi({ contribMenu: false })}
+                anchorRef={contribBtn}
+                align="left"
+                width={236}
+                style={{ maxHeight: 268, overflow: 'auto', borderRadius: '15px 11px 14px 12px' }}
               >
                 <MenuLabel>who worked on this</MenuLabel>
                 {members.length === 0 && (
@@ -400,6 +412,7 @@ export function Composer() {
               <Hover
                 as="button"
                 type="button"
+                ref={moreBtn}
                 onClick={() => actions.setUi({ moreMenu: !ui.moreMenu })}
                 style={{
                   display: 'flex',
@@ -422,16 +435,14 @@ export function Composer() {
                 more
               </Hover>
 
-              {ui.moreMenu && (
+              {(
                 <Menu
-                  style={{
-                    bottom: 'calc(100% + 7px)',
-                    /* the more button sits at the right edge of the column */
-                    left: 'auto',
-                    right: 0,
-                    minWidth: 196,
-                    borderRadius: '15px 11px 14px 12px',
-                  }}
+                  open={ui.moreMenu}
+                  onClose={() => actions.setUi({ moreMenu: false })}
+                  anchorRef={moreBtn}
+                  align="right"
+                  width={196}
+                  style={{ borderRadius: '15px 11px 14px 12px' }}
                 >
                   <MenuLabel>also attach</MenuLabel>
                   {MORE_ITEMS.map((m) => (
@@ -842,24 +853,32 @@ function PostFlight() {
   );
 }
 
-function Menu({ children, style }: { children: React.ReactNode; style: React.CSSProperties }) {
+/**
+ * The composer's three menus. They were absolutely positioned inside the
+ * composer, which the middle column clips; they go through the portal now, so
+ * the one that opens upward near the bottom of a phone is not cut in half.
+ */
+function Menu({
+  open,
+  onClose,
+  anchorRef,
+  align,
+  width,
+  style,
+  children,
+}: {
+  open: boolean;
+  onClose: () => void;
+  anchorRef: React.RefObject<HTMLElement | null>;
+  align?: 'left' | 'right';
+  width?: number;
+  style?: React.CSSProperties;
+  children: React.ReactNode;
+}) {
   return (
-    <div
-      style={{
-        position: 'absolute',
-        zIndex: 20,
-        left: 0,
-        border: `1.5px solid ${C.quiet}`,
-        background: C.page,
-        padding: 7,
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 2,
-        ...style,
-      }}
-    >
+    <Dropdown open={open} onClose={onClose} anchorRef={anchorRef} align={align} width={width} style={style}>
       {children}
-    </div>
+    </Dropdown>
   );
 }
 

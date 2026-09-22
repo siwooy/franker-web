@@ -1283,21 +1283,11 @@ export function FrankerProvider({
     run();
   }, [data.meId]);
 
-  /* menus close when you click anywhere outside their own box */
-  useEffect(() => {
-    const onClick = (e: MouseEvent) => {
-      const t = e.target as HTMLElement | null;
-      const outside = (sel: string) => !t?.closest?.(sel);
-      const s = uiRef.current;
-      if (s.clubMenu && outside('[data-club-menu]')) actions.setUi({ clubMenu: false });
-      if (s.postMenu !== null && outside('[data-post-menu]')) actions.setUi({ postMenu: null });
-      if (s.msgAttachOpen && outside('[data-msg-attach]')) actions.setUi({ msgAttachOpen: false });
-      if (s.moreMenu && outside('[data-more-menu]')) actions.setUi({ moreMenu: false });
-      if (s.contribMenu && outside('[data-contrib-menu]')) actions.setUi({ contribMenu: false });
-    };
-    document.addEventListener('click', onClick, true);
-    return () => document.removeEventListener('click', onClick, true);
-  }, [actions]);
+  /* Menus used to be closed from here, by asking whether the click landed
+     inside a [data-*-menu] box. They are portalled into document.body now, so
+     a menu item is never inside its trigger's box — that check would have shut
+     the menu before the item it was clicking could run. Dropdown owns outside
+     clicks, Escape and scrolling away for all of them. */
 
   const value = useMemo<Ctx>(
     () => ({

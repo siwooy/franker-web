@@ -5,6 +5,7 @@ import {
   type CSSProperties,
   type ElementType,
   type ReactNode,
+  type Ref,
 } from 'react';
 
 /**
@@ -38,7 +39,10 @@ type HoverProps<E extends ElementType> = {
   /** merged over `style` while the pointer is inside — franker's only hover mechanism */
   hoverStyle?: CSSProperties;
   children?: ReactNode;
-} & Omit<ComponentPropsWithoutRef<E>, 'as' | 'style' | 'children'>;
+  /* react 19 hands a function component its ref as a normal prop, and createElement
+     below treats it as one — declared so a caller can measure the element */
+  ref?: Ref<Element>;
+} & Omit<ComponentPropsWithoutRef<E>, 'as' | 'style' | 'children' | 'ref'>;
 
 /**
  * The prototype's `style-hover` attribute as a component. Renders any element
