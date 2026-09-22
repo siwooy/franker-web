@@ -12,6 +12,7 @@ import {
   EMPTY_DATA,
   LOCAL_ME,
   type Club,
+  type Comment,
   type Data,
   type FeedTab,
   type ID,
@@ -69,6 +70,20 @@ export interface UiState {
   openContribs: ID | null;
   replyDraft: string;
 
+  /** the comment the reply box is answering, when it is answering one */
+  replyTo: ID | null;
+  /** the comment whose own menu is open */
+  commentMenu: ID | null;
+  /** the "speaking as" menu beside the reply box */
+  hatMenu: boolean;
+  /**
+   * The club you are speaking as, or null for yourself. One setting for the
+   * whole session rather than a choice per action: you are in a club's page
+   * writing as the club, and switching back should be one decision, not one
+   * per reply.
+   */
+  actingAs: ID | null;
+
   openThread: ID | null;
   msgDraft: string;
   msgAttachOpen: boolean;
@@ -79,6 +94,8 @@ export interface UiState {
   lbList: MediaRef[];
 
   shareOf: ID | null;
+  /** when the thing being shared is a comment on that post rather than the post */
+  shareComment: ID | null;
   sentTo: Record<ID, boolean>;
 
   /** the followers / following list, over whichever profile opened it */
@@ -120,6 +137,10 @@ const initialUi: UiState = {
   postMenu: null,
   openContribs: null,
   replyDraft: '',
+  replyTo: null,
+  commentMenu: null,
+  hatMenu: false,
+  actingAs: null,
   openThread: null,
   msgDraft: '',
   msgAttachOpen: false,
@@ -128,6 +149,7 @@ const initialUi: UiState = {
   lightbox: null,
   lbList: [],
   shareOf: null,
+  shareComment: null,
   sentTo: {},
   peopleOf: null,
   peopleKind: 'followers',
@@ -334,13 +356,19 @@ export interface FrankerActions {
   toggleContributorsPanel: (postId: ID) => void;
   sendReply: (postId: ID) => void;
   toggleCommentLike: (postId: ID, commentId: ID) => void;
+  toggleCommentBoost: (postId: ID, commentId: ID) => void;
+  deleteComment: (postId: ID, commentId: ID) => void;
+  replyToComment: (commentId: ID | null) => void;
+  toggleCommentMenu: (commentId: ID) => void;
+  /** speak as a club you are in, or as yourself again */
+  setActingAs: (clubId: ID | null) => void;
   vote: (postId: ID, itemId: ID, optionId: ID) => void;
 
   openLightbox: (list: MediaRef[], at: number) => void;
   closeLightbox: () => void;
   stepLightbox: (delta: number, len: number) => void;
 
-  openShare: (postId: ID) => void;
+  openShare: (postId: ID, commentId?: ID) => void;
   closeShare: () => void;
   shareTo: (threadId: ID, postId: ID) => void;
 
@@ -652,6 +680,15 @@ export function FrankerProvider({
       }
       pendingRef.current = run;
       setUi({ setupOpen: true, setupReason: reason });
+    };
+
+    /** the club you are speaking as, if you are still in it */
+    const actingAsClub = (): ID | undefined => {
+      const want = uiRef.current.actingAs;
+      if (!want) return undefined;
+      return clubById(dataRef.current, want)?.memberIds.includes(dataRef.current.meId || '')
+        ? want
+        : undefined;
     };
 
     const base: FrankerActions = {
@@ -989,11 +1026,20 @@ export function FrankerProvider({
       toggleBoost: (postId) => {
         const who = meNow()!;
         const on = !dataRef.current.posts.find((p) => p.id === postId)?.boosts.includes(who);
-        mutatePost(postId, (p) => ({
-          ...p,
-          boosts: on ? [...p.boosts, who] : p.boosts.filter((x) => x !== who),
-        }));
-        remote(backend.write.setReaction(postId, 'boost', on));
+        /* a boost made while wearing a club's hat is the club's boost, and says
+           so on the card; taking it back clears the attribution with it */
+        const hat = on ? actingAsClub() : undefined;
+        mutatePost(postId, (p) => {
+          const as = { ...(p.boostedAs || {}) };
+          if (hat) as[who] = hat;
+          else delete as[who];
+          return {
+            ...p,
+            boosts: on ? [...p.boosts, who] : p.boosts.filter((x) => x !== who),
+            boostedAs: Object.keys(as).length ? as : undefined,
+          };
+        });
+        remote(backend.write.setReaction(postId, 'boost', on, hat));
       },
       toggleSave: (postId) => {
         const on = !dataRef.current.saved.includes(postId);
@@ -1024,13 +1070,58 @@ export function FrankerProvider({
       toggleContributorsPanel: (postId) =>
         updateUi((s) => ({ openContribs: s.openContribs === postId ? null : postId })),
       sendReply: (postId) => {
-        const text = uiRef.current.replyDraft.trim();
+        const s = uiRef.current;
+        const text = s.replyDraft.trim();
         const who = meNow();
         if (!text || !who) return;
-        setUi({ replyDraft: '' });
-        const comment = { id: uid(), personId: who, text, createdAt: Date.now(), likes: [] };
+        setUi({ replyDraft: '', replyTo: null });
+        const comment: Comment = {
+          id: uid(),
+          personId: who,
+          text,
+          createdAt: Date.now(),
+          likes: [],
+          boosts: [],
+          parentId: s.replyTo || undefined,
+          /* only a club you are actually in; the database checks this too */
+          /* only a club you are actually in; the database checks this too.
+             asked inline rather than through lib/derive, which imports from
+             here — a cycle that survives the dev server and not the bundle. */
+          asClubId: actingAsClub(),
+        };
         mutatePost(postId, (p) => ({ ...p, comments: [...p.comments, comment] }));
         remote(backend.write.addComment(postId, comment));
+      },
+      replyToComment: (commentId) =>
+        setUi({ replyTo: commentId, commentMenu: null, replyDraft: '' }),
+      toggleCommentMenu: (commentId) =>
+        updateUi((s) => ({ commentMenu: s.commentMenu === commentId ? null : commentId })),
+      setActingAs: (clubId) => setUi({ actingAs: clubId }),
+      deleteComment: (postId, commentId) => {
+        /* a reply to it goes with it, the way the database cascades */
+        mutatePost(postId, (p) => ({
+          ...p,
+          comments: p.comments.filter((c) => c.id !== commentId && c.parentId !== commentId),
+        }));
+        setUi({ commentMenu: null });
+        flash('comment deleted');
+        remote(backend.write.deleteComment(commentId));
+      },
+      toggleCommentBoost: (postId, commentId) => {
+        const who = meNow()!;
+        const comment = dataRef.current.posts
+          .find((p) => p.id === postId)
+          ?.comments.find((c) => c.id === commentId);
+        const on = !comment?.boosts.includes(who);
+        mutatePost(postId, (p) => ({
+          ...p,
+          comments: p.comments.map((c) =>
+            c.id === commentId
+              ? { ...c, boosts: on ? [...c.boosts, who] : c.boosts.filter((x) => x !== who) }
+              : c,
+          ),
+        }));
+        remote(backend.write.setCommentReaction(commentId, 'boost', on));
       },
       toggleCommentLike: (postId, commentId) => {
         const who = meNow()!;
@@ -1046,7 +1137,7 @@ export function FrankerProvider({
               : c,
           ),
         }));
-        remote(backend.write.setCommentLike(commentId, on));
+        remote(backend.write.setCommentReaction(commentId, 'like', on));
       },
       vote: (postId, itemId, optionId) => {
         const who = meNow()!;
@@ -1077,13 +1168,21 @@ export function FrankerProvider({
       stepLightbox: (delta, len) =>
         updateUi((s) => ({ lightbox: ((((s.lightbox || 0) + delta) % len) + len) % len })),
 
-      openShare: (postId) => setUi({ shareOf: postId, sentTo: {} }),
-      closeShare: () => setUi({ shareOf: null, sentTo: {} }),
+      openShare: (postId, commentId) =>
+        setUi({ shareOf: postId, shareComment: commentId || null, sentTo: {} }),
+      closeShare: () => setUi({ shareOf: null, shareComment: null, sentTo: {} }),
       shareTo: (threadId, postId) => {
+        /* a shared comment arrives as what was said, above the post it was said
+           under — the card alone would drop the remark being pointed at */
+        const said = uiRef.current.shareComment
+          ? dataRef.current.posts
+              .find((p) => p.id === postId)
+              ?.comments.find((c) => c.id === uiRef.current.shareComment)?.text
+          : '';
         const entry: Message = {
           id: uid(),
           personId: meNow()!,
-          text: '',
+          text: said ? `"${said}"` : '',
           createdAt: Date.now(),
           media: [],
           sharePostId: postId,

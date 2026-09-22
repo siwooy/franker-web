@@ -129,6 +129,12 @@ export function Lightbox() {
         }}
         style={{
           position: 'relative',
+          /* CSS paints a positioned box above a static one whatever the source
+             order says, so this layer — relative, and transformed while a drag
+             is in flight — covered the two bars and swallowed every tap meant
+             for a button. The bars answer with a stacking order of their own;
+             this end of it has to be written down too. */
+          zIndex: 0,
           gridArea: '1 / 1',
           overflow: 'hidden',
           touchAction: 'none',
@@ -150,6 +156,8 @@ export function Lightbox() {
       <div
         onClick={stop}
         style={{
+          position: 'relative',
+          zIndex: 1,
           gridArea: '1 / 1',
           alignSelf: 'start',
           display: 'flex',
@@ -194,6 +202,8 @@ export function Lightbox() {
       <div
         onClick={stop}
         style={{
+          position: 'relative',
+          zIndex: 1,
           gridArea: '1 / 1',
           alignSelf: 'end',
           display: 'flex',
@@ -406,6 +416,8 @@ function Side({
     <div
       onClick={(e) => e.stopPropagation()}
       style={{
+        position: 'relative',
+        zIndex: 1,
         gridArea: '1 / 1',
         alignSelf: 'center',
         justifySelf: side === 'left' ? 'start' : 'end',

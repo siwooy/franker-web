@@ -509,18 +509,19 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
       const paths = post.items.map((it) => storagePath(it.fileId)).filter((p): p is string => !!p);
       if (paths.length) await sb.storage.from(BUCKET.post).remove(paths);
     },
-    setReaction: async (postId, kind, on) => {
+    setReaction: async (postId, kind, on, asClubId) => {
       const meNow = need();
       if (on)
         await run(
-          kind,
-          sb
-            .from('post_reactions')
-            .upsert({ post_id: postId, profile_id: meNow, kind }, { ignoreDuplicates: true }),
+          'reaction',
+          sb.from('post_reactions').upsert(
+            { post_id: postId, profile_id: meNow, kind, as_club_id: asClubId || null },
+            { onConflict: 'post_id,profile_id,kind' },
+          ),
         );
       else
         await run(
-          kind,
+          'reaction',
           sb.from('post_reactions').delete().match({ post_id: postId, profile_id: meNow, kind }),
         );
     },
@@ -533,24 +534,30 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
           post_id: postId,
           author_id: meNow,
           body: comment.text,
+          parent_id: comment.parentId || null,
+          as_club_id: comment.asClubId || null,
           created_at: iso(comment.createdAt),
         }),
       );
     },
-    setCommentLike: async (commentId, on) => {
+    setCommentReaction: async (commentId, kind, on) => {
       const meNow = need();
       if (on)
         await run(
-          'like',
+          'reaction',
           sb
             .from('comment_reactions')
-            .upsert({ comment_id: commentId, profile_id: meNow }, { ignoreDuplicates: true }),
+            .upsert({ comment_id: commentId, profile_id: meNow, kind }, { onConflict: 'comment_id,profile_id,kind' }),
         );
       else
         await run(
-          'like',
-          sb.from('comment_reactions').delete().match({ comment_id: commentId, profile_id: meNow }),
+          'reaction',
+          sb.from('comment_reactions').delete().match({ comment_id: commentId, profile_id: meNow, kind }),
         );
+    },
+    deleteComment: async (commentId) => {
+      need();
+      await run('comment', sb.from('comments').delete().eq('id', commentId));
     },
     vote: async (itemId, optionId) => {
       const meNow = need();

@@ -140,17 +140,21 @@ export interface CommentRow {
   post_id: string;
   author_id: string;
   body: string;
+  parent_id?: string | null;
+  as_club_id?: string | null;
   created_at: string;
 }
 export interface ReactionRow {
   post_id: string;
   profile_id: string;
   kind: 'like' | 'boost';
+  as_club_id?: string | null;
   created_at: string;
 }
 export interface CommentReactionRow {
   comment_id: string;
   profile_id: string;
+  kind?: 'like' | 'boost' | null;
   created_at: string;
 }
 export interface ThreadRow {
@@ -366,7 +370,14 @@ export function toData(rows: Rows): Data {
           personId: k.author_id,
           text: k.body,
           createdAt: ms(k.created_at),
-          likes: (likesByComment.get(k.id) || []).map((x) => x.profile_id),
+          likes: (likesByComment.get(k.id) || [])
+            .filter((x) => (x.kind || 'like') === 'like')
+            .map((x) => x.profile_id),
+          boosts: (likesByComment.get(k.id) || [])
+            .filter((x) => x.kind === 'boost')
+            .map((x) => x.profile_id),
+          parentId: k.parent_id || undefined,
+          asClubId: k.as_club_id || undefined,
         }));
       return {
         id: p.id,
@@ -379,6 +390,12 @@ export function toData(rows: Rows): Data {
         createdAt: ms(p.created_at),
         likes: reactions.filter((r) => r.kind === 'like').map((r) => r.profile_id),
         boosts: reactions.filter((r) => r.kind === 'boost').map((r) => r.profile_id),
+        /* a repost made as a club: who did it, and which club they did it as */
+        boostedAs: Object.fromEntries(
+          reactions
+            .filter((r) => r.kind === 'boost' && r.as_club_id)
+            .map((r) => [r.profile_id, r.as_club_id as string]),
+        ),
         comments,
       };
     });
