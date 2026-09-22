@@ -1,4 +1,5 @@
-import type { MouseEvent } from 'react';
+import { useRef, type MouseEvent } from 'react';
+import { Dropdown } from '@/components/primitives/Dropdown';
 import { Icon } from '@/components/icons/Icon';
 import { Avatar } from '@/components/primitives/Avatar';
 import type { MediaRef, Post, PostItem } from '@/data/types';
@@ -45,6 +46,7 @@ export function PostCard({ post: p }: { post: Post }) {
   /* the poster deletes; on a server that is also the only person allowed to */
   const ownPost = !!my && p.personIds[0] === my;
   const you = me(data);
+  const menuBtn = useRef<HTMLElement>(null);
 
   const openClub = (e: MouseEvent) => {
     e.stopPropagation();
@@ -350,6 +352,7 @@ export function PostCard({ post: p }: { post: Post }) {
             <Hover
               as="button"
               type="button"
+              ref={menuBtn}
               onClick={(e: MouseEvent) => {
                 e.stopPropagation();
                 actions.togglePostMenu(p.id);
@@ -367,54 +370,44 @@ export function PostCard({ post: p }: { post: Post }) {
             >
               <Icon name="dots" size={18} />
             </Hover>
-            {ui.postMenu === p.id && (
-              <div
-                style={{
-                  position: 'absolute',
-                  zIndex: 20,
-                  top: 'calc(100% + 6px)',
-                  right: 0,
-                  minWidth: 206,
-                  border: `1.5px solid ${C.quiet}`,
-                  background: C.page,
-                  borderRadius: '15px 11px 14px 12px',
-                  padding: 7,
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 2,
-                }}
-              >
-                {menuActions.map((a) => (
-                  <Hover
-                    key={a.label}
-                    as="button"
-                    type="button"
-                    onClick={(e: MouseEvent) => {
-                      e.stopPropagation();
-                      a.run();
-                    }}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 10,
-                      textAlign: 'left',
-                      border: 'none',
-                      background: 'none',
-                      color: C.ink,
-                      fontSize: 14,
-                      fontWeight: 600,
-                      padding: '9px 10px',
-                      borderRadius: '11px 8px 10px 9px',
-                      cursor: 'pointer',
-                      transition: `background .3s ${EASE.scribble}`,
-                    }}
-                    hoverStyle={{ background: C.tint4 }}
-                  >
-                    {a.label}
-                  </Hover>
-                ))}
-              </div>
-            )}
+            <Dropdown
+              open={ui.postMenu === p.id}
+              onClose={() => actions.setUi({ postMenu: null })}
+              anchorRef={menuBtn}
+            >
+              {menuActions.map((a) => (
+                <Hover
+                  key={a.label}
+                  as="button"
+                  type="button"
+                  role="menuitem"
+                  onClick={(e: MouseEvent) => {
+                    e.stopPropagation();
+                    a.run();
+                  }}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 10,
+                    minHeight: 44,
+                    textAlign: 'left',
+                    border: 'none',
+                    background: 'none',
+                    color: C.ink,
+                    fontFamily: 'inherit',
+                    fontSize: 14,
+                    fontWeight: 600,
+                    padding: '9px 10px',
+                    borderRadius: '11px 8px 10px 9px',
+                    cursor: 'pointer',
+                    transition: `background .3s ${EASE.scribble}`,
+                  }}
+                  hoverStyle={{ background: C.tint4 }}
+                >
+                  {a.label}
+                </Hover>
+              ))}
+            </Dropdown>
           </div>
         </div>
 

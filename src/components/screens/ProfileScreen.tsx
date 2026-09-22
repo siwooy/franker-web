@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Icon } from '@/components/icons/Icon';
 import { KindBadge, PhotoFill, VideoPoster } from '@/components/feed/Media';
 import { PostCard } from '@/components/feed/PostCard';
 import { Avatar } from '@/components/primitives/Avatar';
 import { Btn, EmptyCard, Field, FormCard, Label, TextButton } from '@/components/primitives/Controls';
+import { Dropdown } from '@/components/primitives/Dropdown';
 import { JoinButton } from '@/components/primitives/JoinButton';
 import { BANNER_PRESETS, Banner, BannerArt } from '@/components/primitives/Banner';
 import type { ID, PostItem, ProfileTab } from '@/data/types';
@@ -23,10 +24,12 @@ const TABS: { key: ProfileTab; label: string }[] = [
 
 /** a person or a club — same page, different subject */
 export function ProfileScreen() {
-  const { data, ui, actions } = useFranker();
+  const { data, ui, actions, vw } = useFranker();
   const [editing, setEditing] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [bannerOpen, setBannerOpen] = useState(false);
+  const moreBtn = useRef<HTMLElement>(null);
+  const bannerBtn = useRef<HTMLElement>(null);
 
   const isClub = ui.profileKind === 'club';
   const club = isClub ? clubById(data, ui.profileOf) : undefined;
@@ -36,6 +39,7 @@ export function ProfileScreen() {
   const canDelete = !!club && (!club.createdBy || club.createdBy === data.meId);
   const name = club?.name || person?.name || '';
   const tab = ui.profileTab;
+  const phone = vw < 560;
 
   if (!club && !person) {
     return <EmptyCard title="not found" note="that club or member no longer exists." />;
@@ -111,6 +115,7 @@ export function ProfileScreen() {
           <Hover
             as="button"
             type="button"
+            ref={bannerBtn}
             onClick={() => setBannerOpen((v) => !v)}
             aria-expanded={bannerOpen}
             style={{
@@ -144,6 +149,7 @@ export function ProfileScreen() {
             anything inserted between the two ends up underneath it */}
         {canEditBanner && bannerOpen && (
           <BannerPicker
+            anchorRef={bannerBtn}
             current={subject?.banner}
             hasPicture={!!subject?.bannerId}
             onPreset={(key) => saveBanner({ banner: key, bannerId: undefined })}
@@ -159,8 +165,20 @@ export function ProfileScreen() {
         )}
       </div>
 
-      <div style={{ padding: '0 22px 18px' }}>
-        <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
+      <div style={{ padding: phone ? '0 14px 18px' : '0 22px 18px' }}>
+        {/* On a phone an 84px avatar, three controls and 'ask to join' do not
+           fit one line, and the row used to run off the right edge. It wraps
+           now: the avatar keeps its own line and the controls come under it,
+           still 44 tall and none of them cut off. */}
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'flex-start',
+            justifyContent: 'space-between',
+            gap: 12,
+            flexWrap: 'wrap',
+          }}
+        >
           <div style={{ position: 'relative', zIndex: 1, marginTop: -42, flex: 'none' }}>
             <Avatar
               name={name}
@@ -175,28 +193,27 @@ export function ProfileScreen() {
             />
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, paddingTop: 14 }}>
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 8,
+              paddingTop: phone ? 0 : 14,
+              marginLeft: 'auto',
+              flexWrap: 'wrap',
+              justifyContent: 'flex-end',
+            }}
+          >
             <div style={{ position: 'relative' }}>
-              <QuietSquare radius="13px 10px 12px 11px" label="more" onClick={() => setMenuOpen((v) => !v)}>
+              <QuietSquare
+                ref={moreBtn}
+                radius="13px 10px 12px 11px"
+                label="more"
+                onClick={() => setMenuOpen((v) => !v)}
+              >
                 <Icon name="dots" size={17} />
               </QuietSquare>
-              {menuOpen && (
-                <div
-                  style={{
-                    position: 'absolute',
-                    zIndex: 22,
-                    top: 'calc(100% + 7px)',
-                    right: 0,
-                    minWidth: 200,
-                    border: `1.5px solid ${C.quiet}`,
-                    background: C.page,
-                    borderRadius: '15px 11px 14px 12px',
-                    padding: 7,
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: 2,
-                  }}
-                >
+              <Dropdown open={menuOpen} onClose={() => setMenuOpen(false)} anchorRef={moreBtn} width={200}>
                   {(isMe || isClub) && (
                     <MenuRow
                       onClick={() => {
@@ -247,8 +264,7 @@ export function ProfileScreen() {
                       message {person.name.split(' ')[0]}
                     </MenuRow>
                   )}
-                </div>
-              )}
+              </Dropdown>
             </div>
 
             <QuietSquare
@@ -261,7 +277,7 @@ export function ProfileScreen() {
               <Icon name="reply" size={17} />
             </QuietSquare>
 
-            {isClub && club && <JoinButton clubId={club.id} />}
+            {isClub && club && <JoinButton clubId={club.id} canAsk />}
 
             <button
               type="button"
@@ -548,6 +564,7 @@ export function ProfileScreen() {
  * the size, so what you pick is what you get rather than a name for it.
  */
 function BannerPicker({
+  anchorRef,
   current,
   hasPicture,
   onPreset,
@@ -555,6 +572,7 @@ function BannerPicker({
   onClear,
   onDone,
 }: {
+  anchorRef: React.RefObject<HTMLElement | null>;
   current?: string;
   hasPicture: boolean;
   onPreset: (key: string) => void;
@@ -563,22 +581,7 @@ function BannerPicker({
   onDone: () => void;
 }) {
   return (
-    <div
-      style={{
-        position: 'absolute',
-        zIndex: 24,
-        top: 'calc(100% - 8px)',
-        right: 12,
-        width: 'min(340px, calc(100% - 24px))',
-        padding: 14,
-        border: `1.5px solid ${C.quiet}`,
-        borderRadius: '17px 12px 16px 13px',
-        background: C.page,
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 12,
-      }}
-    >
+    <Dropdown open onClose={onDone} anchorRef={anchorRef} width={320} style={{ padding: 14, gap: 12 }}>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
         {BANNER_PRESETS.map((p) => {
           const on = !hasPicture && (current || BANNER_PRESETS[0].key) === p.key;
@@ -618,7 +621,7 @@ function BannerPicker({
           <TextButton onClick={onDone}>done</TextButton>
         </div>
       </div>
-    </div>
+    </Dropdown>
   );
 }
 
@@ -1020,16 +1023,20 @@ function QuietSquare({
   radius,
   label,
   onClick,
+  ref,
 }: {
   children: React.ReactNode;
   radius: string;
   label: string;
   onClick?: () => void;
+  /** so a menu can measure the button it hangs off */
+  ref?: React.Ref<HTMLElement>;
 }) {
   return (
     <Hover
       as="button"
       type="button"
+      ref={ref}
       aria-label={label}
       title={label}
       onClick={onClick}

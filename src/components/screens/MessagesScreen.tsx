@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Icon, type IconName } from '@/components/icons/Icon';
 import { Avatar } from '@/components/primitives/Avatar';
 import { Btn, EmptyCard, Field, TextButton } from '@/components/primitives/Controls';
+import { Dropdown } from '@/components/primitives/Dropdown';
 import type { Data, Message, Thread } from '@/data/types';
 import { pickFiles, putFile, useFileUrl } from '@/lib/files';
 import { plural, since, url } from '@/lib/format';
@@ -838,6 +839,7 @@ function MessageAttachment({ media, mine }: { media: { fileId: string; name: str
 
 function ThreadComposer({ thread }: { thread: Thread }) {
   const { data, ui, actions } = useFranker();
+  const attachBtn = useRef<HTMLElement>(null);
   const live = !!(ui.msgDraft.trim() || ui.msgStaged.length);
   const full = threadName(data, thread);
   const name = thread.kind === 'dm' ? full.split(' ')[0] : full;
@@ -918,6 +920,7 @@ function ThreadComposer({ thread }: { thread: Thread }) {
           <Hover
             as="button"
             type="button"
+            ref={attachBtn}
             aria-label="attach"
             onClick={actions.toggleMsgAttach}
             style={{
@@ -945,23 +948,14 @@ function ThreadComposer({ thread }: { thread: Thread }) {
             />
           </Hover>
 
-          {ui.msgAttachOpen && (
-            <div
-              style={{
-                position: 'absolute',
-                zIndex: 25,
-                bottom: 'calc(100% + 9px)',
-                left: 0,
-                minWidth: 194,
-                border: `1.5px solid ${C.quiet}`,
-                background: C.page,
-                borderRadius: '16px 12px 15px 13px',
-                padding: 7,
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 2,
-              }}
-            >
+          <Dropdown
+            open={ui.msgAttachOpen}
+            onClose={() => actions.setUi({ msgAttachOpen: false })}
+            anchorRef={attachBtn}
+            align="left"
+            width={194}
+            style={{ borderRadius: '16px 12px 15px 13px' }}
+          >
               <div style={{ padding: '7px 11px 5px', fontSize: 12, fontWeight: 700, color: C.quietText }}>
                 send along
               </div>
@@ -993,8 +987,7 @@ function ThreadComposer({ thread }: { thread: Thread }) {
                   {a.label}
                 </Hover>
               ))}
-            </div>
-          )}
+          </Dropdown>
         </div>
 
         <input

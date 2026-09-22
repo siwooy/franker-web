@@ -5,19 +5,35 @@ import { useFranker } from '@/state/store';
 import { C, T } from '@/styles/theme';
 
 /**
- * The door into a club, wherever a club is shown. Four states and one place
- * that decides between them, so the club page, the clubs list and explore
- * cannot tell you different things about the same club.
+ * The door into a club. Four states and one place that decides between them,
+ * so the club page, the clubs list and explore cannot tell you different
+ * things about the same club.
+ *
+ * `canAsk` is off everywhere but the club's own page. Asking to join is a
+ * decision about a particular club, and a list of clubs with an "ask to join"
+ * button on every row invites you to fire them off without opening any of
+ * them. An invitation waiting for you, and a request you have already sent,
+ * still show in a list: both are a state you are in rather than an action
+ * being pushed at you.
  *
  * On this device there are no other accounts to be invited by, so there is no
  * door — everything on a local build is already yours.
  */
-export function JoinButton({ clubId, size = 'md' }: { clubId: ID; size?: 'sm' | 'md' }) {
+export function JoinButton({
+  clubId,
+  size = 'md',
+  canAsk = false,
+}: {
+  clubId: ID;
+  size?: 'sm' | 'md';
+  canAsk?: boolean;
+}) {
   const { data, actions, mode } = useFranker();
   if (mode !== 'server') return null;
 
   const state = doorState(data, clubId);
   if (state === 'member') return null;
+  if (state === 'open' && !canAsk) return null;
 
   const invite = inviteFor(data, clubId);
   const request = requestFor(data, clubId);
