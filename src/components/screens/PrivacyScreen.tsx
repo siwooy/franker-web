@@ -42,8 +42,8 @@ export function PrivacyScreen() {
       <Block title="what is public">
         <P>
           posts, photos, clips, attachments, activity logs, comments, reactions, poll votes, club
-          names and member lists, and every profile — name, @username, picture, and what you say you
-          do — can be read by anyone with the address. that includes people who are not signed in
+          names and member lists, who follows whom, and every profile — name, @username, picture,
+          and what you say you do — can be read by anyone with the address. that includes people who are not signed in
           and automated crawlers. there is no setting that changes this.
         </P>
         <P>do not post anything you would not put on a public noticeboard.</P>

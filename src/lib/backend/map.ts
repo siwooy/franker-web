@@ -2,6 +2,7 @@ import type {
   Club,
   Comment,
   Data,
+  Follow,
   ID,
   Invite,
   JoinRequest,
@@ -430,6 +431,12 @@ export function toData(rows: Rows): Data {
     ...rows.profileFollows.filter((f) => f.follower_id === me).map((f) => f.followee_id),
   ];
 
+  /* the whole graph, both tables flattened into the one shape a profile needs */
+  const followEdges: Follow[] = [
+    ...rows.clubFollows.map((f) => ({ followerId: f.profile_id, followeeId: f.club_id })),
+    ...rows.profileFollows.map((f) => ({ followerId: f.follower_id, followeeId: f.followee_id })),
+  ];
+
   const saved = [...rows.saves]
     .filter((s) => s.profile_id === me)
     .sort((a, b) => ms(b.created_at) - ms(a.created_at))
@@ -471,6 +478,7 @@ export function toData(rows: Rows): Data {
     threads,
     todos,
     sessions,
+    followEdges,
     follows,
     saved,
     invites,

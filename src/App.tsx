@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { Lightbox } from '@/components/overlays/Lightbox';
+import { PeopleSheet } from '@/components/overlays/PeopleSheet';
 import { ShareSheet, Toast } from '@/components/overlays/ShareSheet';
 import { ClubsScreen } from '@/components/screens/ClubsScreen';
 import { ExploreScreen } from '@/components/screens/ExploreScreen';
@@ -206,6 +207,7 @@ function Franker() {
       </div>
 
       <ShareSheet />
+      <PeopleSheet />
       <Lightbox />
       <Toast />
       {ui.setupOpen && <SetupScreen />}

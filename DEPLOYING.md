@@ -81,6 +81,7 @@ recoverable by running the whole set again.
 | `0008_group_chats.sql` | a third kind of thread — any number of people, named by whoever started it |
 | `0009_thread_participants_fix.sql` | **required** — without it no dm, room or group can be opened at all |
 | `0010_banners.sql` | a banner a profile or a club chose — a picture, or one of the drawings |
+| `0011_follows_are_readable.sql` | opens the follow graph for reading, so a profile can show who follows it |
 
 Either paste each file into the SQL editor in order, or from a checkout:
 
