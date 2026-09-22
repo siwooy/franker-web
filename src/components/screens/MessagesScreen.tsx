@@ -3,6 +3,8 @@ import { Icon, type IconName } from '@/components/icons/Icon';
 import { Avatar } from '@/components/primitives/Avatar';
 import { Btn, EmptyCard, Field, TextButton } from '@/components/primitives/Controls';
 import { Dropdown } from '@/components/primitives/Dropdown';
+import { RichText } from '@/components/primitives/RichText';
+import { useMentions } from '@/components/primitives/MentionBox';
 import type { Data, Message, Thread } from '@/data/types';
 import { pickFiles, putFile, useFileUrl } from '@/lib/files';
 import { plural, since, url } from '@/lib/format';
@@ -760,7 +762,11 @@ function Bubble({ m, prev, multi }: { m: Message; prev?: Message; multi: boolean
             </div>
           )}
 
-          {!!m.text && <div style={{ fontSize: 15, lineHeight: 1.45, textWrap: 'pretty' }}>{m.text}</div>}
+          {!!m.text && (
+            <div style={{ fontSize: 15, lineHeight: 1.45, textWrap: 'pretty' }}>
+              <RichText text={m.text} />
+            </div>
+          )}
         </div>
       </div>
 
@@ -840,6 +846,8 @@ function MessageAttachment({ media, mine }: { media: { fileId: string; name: str
 function ThreadComposer({ thread }: { thread: Thread }) {
   const { data, ui, actions } = useFranker();
   const attachBtn = useRef<HTMLElement>(null);
+  const msgBox = useRef<HTMLInputElement>(null);
+  const mentions = useMentions(msgBox, ui.msgDraft, (next) => actions.setUi({ msgDraft: next }));
   const live = !!(ui.msgDraft.trim() || ui.msgStaged.length);
   const full = threadName(data, thread);
   const name = thread.kind === 'dm' ? full.split(' ')[0] : full;
@@ -991,10 +999,20 @@ function ThreadComposer({ thread }: { thread: Thread }) {
         </div>
 
         <input
+          ref={msgBox}
           type="text"
           value={ui.msgDraft}
-          onChange={(e) => actions.setUi({ msgDraft: e.target.value })}
-          onKeyDown={(e) => e.key === 'Enter' && actions.sendMsg()}
+          onChange={(e) => {
+            actions.setUi({ msgDraft: e.target.value });
+            mentions.look();
+          }}
+          onKeyUp={mentions.look}
+          onClick={mentions.look}
+          onBlur={mentions.close}
+          onKeyDown={(e) => {
+            if (mentions.onKeyDown(e)) return;
+            if (e.key === 'Enter') actions.sendMsg();
+          }}
           placeholder={`message ${name}`}
           style={{
             flex: 1,
@@ -1030,6 +1048,7 @@ function ThreadComposer({ thread }: { thread: Thread }) {
         >
           <Icon name="plane" size={19} stroke={1.9} />
         </button>
+        {mentions.list}
       </div>
     </div>
   );

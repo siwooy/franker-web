@@ -1,5 +1,7 @@
 import { useRef, type MouseEvent } from 'react';
 import { Dropdown } from '@/components/primitives/Dropdown';
+import { RichText } from '@/components/primitives/RichText';
+import { useMentions } from '@/components/primitives/MentionBox';
 import { Icon } from '@/components/icons/Icon';
 import { Avatar } from '@/components/primitives/Avatar';
 import type { MediaRef, Post, PostItem } from '@/data/types';
@@ -47,6 +49,7 @@ export function PostCard({ post: p }: { post: Post }) {
   const ownPost = !!my && p.personIds[0] === my;
   const you = me(data);
   const menuBtn = useRef<HTMLElement>(null);
+  const reply = useMentions(replyRef, ui.replyDraft, (next) => actions.setUi({ replyDraft: next }));
 
   const openClub = (e: MouseEvent) => {
     e.stopPropagation();
@@ -420,7 +423,7 @@ export function PostCard({ post: p }: { post: Post }) {
               whiteSpace: 'pre-wrap',
             }}
           >
-            {p.text}
+            <RichText text={p.text} />
           </div>
         )}
 
@@ -558,8 +561,17 @@ export function PostCard({ post: p }: { post: Post }) {
               type="text"
               ref={replyRef}
               value={ui.replyDraft}
-              onChange={(e) => actions.setUi({ replyDraft: e.target.value })}
-              onKeyDown={(e) => e.key === 'Enter' && actions.sendReply(p.id)}
+              onChange={(e) => {
+                actions.setUi({ replyDraft: e.target.value });
+                reply.look();
+              }}
+              onKeyUp={reply.look}
+              onClick={reply.look}
+              onBlur={reply.close}
+              onKeyDown={(e) => {
+                if (reply.onKeyDown(e)) return;
+                if (e.key === 'Enter') actions.sendReply(p.id);
+              }}
               placeholder={`reply to ${clubName}`}
               style={{
                 minWidth: 0,

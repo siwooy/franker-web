@@ -205,6 +205,7 @@ export type NoticeKind =
   | 'like'
   | 'boost'
   | 'reply'
+  | 'mention'
   | 'vote'
   | 'follow'
   | 'member'
