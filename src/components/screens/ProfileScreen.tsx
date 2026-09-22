@@ -65,6 +65,9 @@ export function ProfileScreen() {
    * control. A club's page is editable by its administrators and nobody else.
    */
   const canEditClub = !!club && isAdminOf(data, club.id);
+  /* the rows the more menu can hold: edit, delete, your own shortcuts, or
+     message somebody. on a stranger's club it holds none of them. */
+  const hasMenu = isMe || canEditClub || (!isClub && !!person);
   /* on a server only the person who made a club can delete it */
   const canDelete = canEditClub && !!club && (!club.createdBy || club.createdBy === data.meId);
   const name = club?.name || person?.name || '';
@@ -247,6 +250,9 @@ export function ProfileScreen() {
               justifyContent: 'flex-end',
             }}
           >
+            {/* nothing to put in it on somebody else's club, and an empty menu
+                is worse than no menu */}
+            {hasMenu && (
             <div style={{ position: 'relative' }}>
               <QuietSquare
                 ref={moreBtn}
@@ -309,6 +315,7 @@ export function ProfileScreen() {
                   )}
               </Dropdown>
             </div>
+            )}
 
             <QuietSquare
               radius="10px 13px 11px 12px"
