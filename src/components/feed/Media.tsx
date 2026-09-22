@@ -53,7 +53,16 @@ export function ScribbleFill({ loading = false, opacity = 0.55 }: { loading?: bo
  * anywhere near the screen. `object-fit: cover` crops identically to
  * `background-size: cover`, so this looks the same and costs a fraction.
  */
-export function PhotoFill({ fileId, label }: { fileId?: ID; label?: string }) {
+export function PhotoFill({
+  fileId,
+  label,
+  fit = 'cover',
+}: {
+  fileId?: ID;
+  label?: string;
+  /** the lightbox shows the whole picture; everywhere else fills its box */
+  fit?: 'cover' | 'contain';
+}) {
   const src = useFileUrl(fileId);
   return (
     <>
@@ -71,7 +80,7 @@ export function PhotoFill({ fileId, label }: { fileId?: ID; label?: string }) {
             top: 0,
             width: '100%',
             height: '100%',
-            objectFit: 'cover',
+            objectFit: fit,
             objectPosition: 'center',
           }}
         />
