@@ -103,7 +103,6 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
       clubMembers,
       clubFollows,
       profileFollows,
-      followers,
       posts,
       contributors,
       items,
@@ -124,9 +123,10 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
       all<ProfileRow>('profiles'),
       all<ClubRow>('clubs'),
       all<ClubMemberRow>('club_members'),
-      mine((id) => all<ClubFollowRow>('club_follows', '*', (q) => q.eq('profile_id', id))),
-      mine((id) => all<ProfileFollowRow>('profile_follows', '*', (q) => q.eq('follower_id', id))),
-      mine((id) => all<ProfileFollowRow>('profile_follows', '*', (q) => q.eq('followee_id', id))),
+      /* the whole follow graph, not just yours: a profile shows who follows
+         it, and 0011 is what makes these two readable by anybody */
+      all<ClubFollowRow>('club_follows'),
+      all<ProfileFollowRow>('profile_follows'),
       all<PostRow>('posts', '*', (q) => q.order('created_at', { ascending: false })),
       all<ContributorRow>('post_contributors'),
       all<ItemRow>('post_items'),
@@ -161,7 +161,8 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
       clubMembers,
       clubFollows,
       profileFollows,
-      followers,
+      /* the notices read this as "who followed me"; it is the same rows */
+      followers: profileFollows,
       posts,
       contributors,
       items,

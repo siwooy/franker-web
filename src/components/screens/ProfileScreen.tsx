@@ -12,7 +12,17 @@ import { isMemberOf, pendingInvitesOf, pendingRequestsOf } from '@/lib/derive';
 import { pickFiles, putFile } from '@/lib/files';
 import { bytes, fileKind, handleFor, names, plural, since } from '@/lib/format';
 import { Hover } from '@/lib/hover';
-import { clubById, flat, isMe as isMeOf, me as meOf, personById, postsOf, useFranker } from '@/state/store';
+import {
+  clubById,
+  flat,
+  followersOf,
+  followingCount,
+  isMe as isMeOf,
+  me as meOf,
+  personById,
+  postsOf,
+  useFranker,
+} from '@/state/store';
 import { C, EASE, T } from '@/styles/theme';
 
 const TABS: { key: ProfileTab; label: string }[] = [
@@ -78,6 +88,8 @@ export function ProfileScreen() {
 
   const follows = data.follows.includes(ui.profileOf);
   const clubCount = isClub ? (club?.memberIds.length || 0) : theirClubs.length;
+  const followerCount = followersOf(data, ui.profileOf).length;
+  const followsCount = isClub ? 0 : followingCount(data, ui.profileOf);
   const showTiles = tab === 'media' && theirMedia.length + theirFiles.length > 0;
   const showReplies = tab === 'replies' && theirReplies.length > 0;
   const listed = tab === 'reposts' ? theirReposts : tab === 'posts' ? onAny : [];
@@ -360,6 +372,20 @@ export function ProfileScreen() {
                 value={clubCount}
                 word={isClub ? (clubCount === 1 ? 'member' : 'members') : clubCount === 1 ? 'club' : 'clubs'}
               />
+              {/* the instagram move: the number is the interesting part until
+                  you want the names, and then it is the only thing in the way */}
+              <Count
+                value={followerCount}
+                word={followerCount === 1 ? 'follower' : 'followers'}
+                onClick={() => actions.openPeople(ui.profileOf, 'followers')}
+              />
+              {!isClub && (
+                <Count
+                  value={followsCount}
+                  word="following"
+                  onClick={() => actions.openPeople(ui.profileOf, 'following')}
+                />
+              )}
               <Count value={onAny.length} word={onAny.length === 1 ? 'post' : 'posts'} />
               <Count value={theirMedia.length + theirFiles.length} word="media & files" />
             </div>
@@ -981,11 +1007,39 @@ function Divider({ children }: { children: React.ReactNode }) {
 
 /* ---------- bits ---------- */
 
-function Count({ value, word }: { value: number; word: string }) {
-  return (
-    <span style={{ whiteSpace: 'nowrap' }}>
+/**
+ * A number and what it counts. Given an `onClick` it is a button — same type,
+ * same baseline, so a row of counts reads as one line whether or not the
+ * individual numbers happen to lead anywhere.
+ */
+function Count({ value, word, onClick }: { value: number; word: string; onClick?: () => void }) {
+  const inner = (
+    <>
       <strong style={{ color: C.ink, fontWeight: 800 }}>{value}</strong> {word}
-    </span>
+    </>
+  );
+  if (!onClick) return <span style={{ whiteSpace: 'nowrap' }}>{inner}</span>;
+  return (
+    <Hover
+      as="button"
+      type="button"
+      onClick={onClick}
+      style={{
+        whiteSpace: 'nowrap',
+        border: 'none',
+        background: 'none',
+        padding: 0,
+        margin: 0,
+        fontFamily: 'inherit',
+        fontSize: 'inherit',
+        color: C.quietText,
+        cursor: 'pointer',
+        transition: T,
+      }}
+      hoverStyle={{ color: C.ink }}
+    >
+      {inner}
+    </Hover>
   );
 }
 

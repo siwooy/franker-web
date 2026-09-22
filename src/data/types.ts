@@ -225,6 +225,15 @@ export interface Notice {
   createdAt: number;
 }
 
+/**
+ * One follow. `followeeId` is a person or a club — the two tables behind it
+ * are separate on the server and the same idea here.
+ */
+export interface Follow {
+  followerId: ID;
+  followeeId: ID;
+}
+
 /** one entry in the lightbox reel */
 export interface MediaRef {
   itemId: ID;
@@ -247,6 +256,8 @@ export interface Data {
   sessions: Session[];
   /** club and person ids you follow */
   follows: ID[];
+  /** every follow in the school, so a profile can show who follows it */
+  followEdges: Follow[];
   /** post ids you bookmarked, newest first */
   saved: ID[];
   /** invitations you have been sent, and ones your clubs have sent out */
@@ -270,6 +281,7 @@ export const EMPTY_DATA: Data = {
   todos: [],
   sessions: [],
   follows: [],
+  followEdges: [],
   saved: [],
   invites: [],
   joinRequests: [],

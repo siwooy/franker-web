@@ -81,6 +81,10 @@ export interface UiState {
   shareOf: ID | null;
   sentTo: Record<ID, boolean>;
 
+  /** the followers / following list, over whichever profile opened it */
+  peopleOf: ID | null;
+  peopleKind: 'followers' | 'following';
+
   toast: string;
   query: string;
   todoDraft: string;
@@ -125,6 +129,8 @@ const initialUi: UiState = {
   lbList: [],
   shareOf: null,
   sentTo: {},
+  peopleOf: null,
+  peopleKind: 'followers',
   toast: '',
   query: '',
   todoDraft: '',
@@ -166,6 +172,35 @@ export function isFollowing(data: Data, id: ID): boolean {
 
 export function followedClubs(data: Data): Club[] {
   return data.clubs.filter((c) => data.follows.includes(c.id));
+}
+
+/**
+ * Who follows this person or club, and who they follow back.
+ *
+ * Both read the same list of edges — the server keeps people-follows and
+ * club-follows in two tables and they are the same idea, so they arrive here
+ * as one. A club can be followed and cannot follow, which falls out of the
+ * data rather than needing a rule.
+ */
+export function followersOf(data: Data, id: ID): Person[] {
+  const ids = data.followEdges.filter((f) => f.followeeId === id).map((f) => f.followerId);
+  return [...new Set(ids)]
+    .map((who) => personById(data, who))
+    .filter((p): p is Person => !!p);
+}
+
+/** everyone and every club this person follows */
+export function followingOf(data: Data, id: ID): { people: Person[]; clubs: Club[] } {
+  const ids = [...new Set(data.followEdges.filter((f) => f.followerId === id).map((f) => f.followeeId))];
+  return {
+    people: ids.map((x) => personById(data, x)).filter((p): p is Person => !!p),
+    clubs: ids.map((x) => clubById(data, x)).filter((c): c is Club => !!c),
+  };
+}
+
+export function followingCount(data: Data, id: ID): number {
+  const { people, clubs } = followingOf(data, id);
+  return people.length + clubs.length;
 }
 
 /** every item of the given kinds, newest post first */
@@ -260,6 +295,9 @@ export interface FrankerActions {
   /** your own page — or the sheet, when there is no you yet */
   openMe: () => void;
   openPost: (id: ID) => void;
+  /** the instagram move: tap a count, get the list behind it */
+  openPeople: (id: ID, kind: 'followers' | 'following') => void;
+  closePeople: () => void;
   flash: (msg: string) => void;
   toggleFollow: (id: ID) => void;
 
@@ -619,6 +657,8 @@ export function FrankerProvider({
         else setUi({ setupOpen: true, setupReason: '' });
       },
       openPost,
+      openPeople: (id, kind) => setUi({ peopleOf: id, peopleKind: kind }),
+      closePeople: () => setUi({ peopleOf: null }),
       flash,
       toggleFollow: (id) => {
         const d = dataRef.current;
