@@ -84,6 +84,7 @@ recoverable by running the whole set again.
 | `0011_follows_are_readable.sql` | opens the follow graph for reading, so a profile can show who follows it |
 | `0012_club_admins.sql` | only an administrator takes somebody off a roster; the creator is one |
 | `0013_club_handles.sql` | gives every club an @tag, so a club can be mentioned like a person |
+| `0014_bigger_pictures.sql` | raises the avatars bucket to 12MB and takes heic, avif, bmp and tiff |
 
 Either paste each file into the SQL editor in order, or from a checkout:
 

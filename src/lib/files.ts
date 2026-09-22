@@ -67,3 +67,66 @@ export function pickFiles(accept: string, multiple = false): Promise<File[]> {
     input.click();
   });
 }
+
+/**
+ * Every image format a browser is willing to hand back from a file picker.
+ *
+ * `image/*` is what this used to say, and it is nearly right — but on some
+ * android builds a .heic comes through with an empty type and is filtered out
+ * of an `image/*` picker, so the extensions are listed alongside it. The
+ * server's list is in infra/migrations/0014; the two are meant to agree.
+ */
+export const IMAGE_ACCEPT =
+  'image/*,.jpg,.jpeg,.png,.webp,.gif,.heic,.heif,.avif,.bmp,.tif,.tiff';
+
+/** the longest edge a picture needs for a banner, an avatar or a post */
+const MAX_EDGE = 1800;
+
+/**
+ * Shrink a picture before it goes up.
+ *
+ * A photograph off a phone is 4 to 8 MB and four thousand pixels wide, and it
+ * is about to be drawn into a box 640 across. Uploading the original costs the
+ * person their data, costs the next reader theirs, and runs into the bucket's
+ * size limit for no benefit anybody can see.
+ *
+ * Anything the browser cannot decode — heic, most obviously, which is what an
+ * iPhone saves by default — comes back untouched rather than failing. That is
+ * why the server's limit is still generous: this cannot help with the one
+ * format that most needs it.
+ */
+export async function shrinkImage(file: File, maxEdge = MAX_EDGE): Promise<File> {
+  if (!file.type.startsWith('image/') || file.type === 'image/gif') return file;
+
+  const src = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((ok, no) => {
+      const el = new Image();
+      el.onload = () => ok(el);
+      el.onerror = () => no(new Error('cannot decode'));
+      el.src = src;
+    });
+
+    const edge = Math.max(img.naturalWidth, img.naturalHeight);
+    /* already small enough, and small enough on disk: leave it exactly as it is */
+    if (edge <= maxEdge && file.size <= 1_500_000) return file;
+
+    const scale = Math.min(1, maxEdge / edge);
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(img.naturalWidth * scale);
+    canvas.height = Math.round(img.naturalHeight * scale);
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return file;
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+    const blob = await new Promise<Blob | null>((ok) => canvas.toBlob(ok, 'image/jpeg', 0.86));
+    if (!blob || blob.size >= file.size) return file;
+    const name = file.name.replace(/\.[^.]+$/, '') + '.jpg';
+    return new File([blob], name, { type: 'image/jpeg' });
+  } catch {
+    /* undecodable here is not undecodable everywhere — send the original */
+    return file;
+  } finally {
+    URL.revokeObjectURL(src);
+  }
+}

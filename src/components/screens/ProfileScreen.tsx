@@ -9,7 +9,7 @@ import { JoinButton } from '@/components/primitives/JoinButton';
 import { BANNER_PRESETS, Banner, BannerArt } from '@/components/primitives/Banner';
 import type { ID, PostItem, ProfileTab } from '@/data/types';
 import { isAdminOf, isMemberOf, pendingInvitesOf, pendingRequestsOf } from '@/lib/derive';
-import { pickFiles, putFile } from '@/lib/files';
+import { IMAGE_ACCEPT, pickFiles, putFile, shrinkImage } from '@/lib/files';
 import {
   USERNAME_RULE,
   bytes,
@@ -113,11 +113,15 @@ export function ProfileScreen() {
           : onAny.length === 0;
 
   const pickAvatar = async () => {
-    const [file] = await pickFiles('image/*');
+    const [file] = await pickFiles(IMAGE_ACCEPT);
     if (!file) return;
-    const avatarId = await putFile(file, 'avatar');
-    if (isClub && club) actions.updateClub(club.id, { avatarId });
-    else if (isMe) actions.saveProfile({ avatarId });
+    try {
+      const avatarId = await putFile(await shrinkImage(file), 'avatar');
+      if (isClub && club) actions.updateClub(club.id, { avatarId });
+      else if (isMe) actions.saveProfile({ avatarId });
+    } catch (err) {
+      actions.flash(err instanceof Error ? err.message.toLowerCase() : "that picture didn't upload");
+    }
   };
 
   /* The banner. Yours to change on your own page, and a club's to change by
@@ -176,10 +180,17 @@ export function ProfileScreen() {
             hasPicture={!!subject?.bannerId}
             onPreset={(key) => saveBanner({ banner: key, bannerId: undefined })}
             onUpload={async () => {
-              const [file] = await pickFiles('image/*');
+              const [file] = await pickFiles(IMAGE_ACCEPT);
               if (!file) return;
-              const bannerId = await putFile(file, 'avatar');
-              saveBanner({ bannerId });
+              try {
+                const bannerId = await putFile(await shrinkImage(file), 'avatar');
+                saveBanner({ bannerId });
+              } catch (err) {
+                /* it used to throw into nothing, so a picture the bucket
+                   refused simply did not appear and the obvious reading was
+                   that the format was wrong */
+                actions.flash(err instanceof Error ? err.message.toLowerCase() : "that picture didn't upload");
+              }
             }}
             onClear={() => saveBanner({ bannerId: undefined })}
             onDone={() => setBannerOpen(false)}
