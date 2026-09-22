@@ -127,7 +127,13 @@ export function useMentions(
           }}
           hoverStyle={{ background: C.tint4 }}
         >
-          <Avatar name={p.name} fileId={p.avatarId} size={30} radius="11px 8px 12px 9px" />
+          <Avatar
+            name={p.name}
+            club={p.club}
+            fileId={p.avatarId}
+            size={30}
+            radius={p.club ? '12px 9px 11px 10px' : '11px 8px 12px 9px'}
+          />
           <span style={{ minWidth: 0 }}>
             <span
               style={{

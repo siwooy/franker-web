@@ -57,6 +57,21 @@ export function isMemberOf(d: Data, clubId: ID): boolean {
   return !!d.meId && !!clubById(d, clubId)?.memberIds.includes(d.meId);
 }
 
+/**
+ * Whether you administer this club. Taking somebody off a roster is the one
+ * thing a member cannot do to another member — before 0012 any of twenty
+ * people could remove the other nineteen, and nobody had to agree.
+ *
+ * On this device there is nobody else, so everything is yours.
+ */
+export function isAdminOf(d: Data, clubId: ID): boolean {
+  const club = clubById(d, clubId);
+  if (!club || !d.meId) return false;
+  /* a club made before 0012 has no admin list; its creator still counts */
+  if (!club.adminIds.length) return club.createdBy === d.meId || !club.createdBy;
+  return club.adminIds.includes(d.meId);
+}
+
 /** an open invitation addressed to you for this club */
 export function inviteFor(d: Data, clubId: ID): Invite | undefined {
   return d.invites.find(

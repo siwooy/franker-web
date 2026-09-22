@@ -34,6 +34,17 @@ export function url(src: string | undefined | null): string {
  * writes `javascript:` and everyone who clicks it runs their code on
  * franker.club. Only http and https ever come back from here.
  */
+/**
+ * A club's @tag, guessed from its name: lowercased, anything that is not a
+ * letter or a digit collapsed to _, padded if that leaves it too short. The
+ * same shape a username is, because @anything is one lookup.
+ */
+export function handleForClub(name: string): string {
+  let base = name.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+  if (base.length < 3) base = `club_${base}`.replace(/_+$/, '');
+  return base.slice(0, 20);
+}
+
 export function safeHref(src: string | undefined | null): string | undefined {
   const raw = (src || '').trim();
   if (!raw) return undefined;

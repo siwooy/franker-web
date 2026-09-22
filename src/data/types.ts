@@ -47,6 +47,8 @@ export interface Person {
 export interface Club {
   id: ID;
   name: string;
+  /** "@optics" — what a club is tagged by, the way a person has a username */
+  handle?: string;
   /** "lab B, wednesdays" — where and when it meets */
   where: string;
   avatarId?: ID;
@@ -55,6 +57,8 @@ export interface Club {
   /** which of the drawings in components/primitives/Banner sits behind it */
   banner?: string;
   memberIds: ID[];
+  /** the members who can take somebody off the roster; the creator starts as one */
+  adminIds: ID[];
   createdAt: number;
   /** who made it; on a server only they can delete it */
   createdBy?: ID;

@@ -75,6 +75,7 @@ export interface ProfileRow {
 export interface ClubRow {
   id: string;
   name: string;
+  handle: string | null;
   where_when: string;
   avatar_path: string | null;
   banner_path: string | null;
@@ -85,6 +86,7 @@ export interface ClubRow {
 export interface ClubMemberRow {
   club_id: string;
   profile_id: string;
+  club_role?: string | null;
   joined_at: string;
   added_by?: string | null;
 }
@@ -275,15 +277,17 @@ export function toPerson(r: ProfileRow): Person {
   };
 }
 
-export function toClub(r: ClubRow, memberIds: ID[]): Club {
+export function toClub(r: ClubRow, memberIds: ID[], adminIds: ID[] = []): Club {
   return {
     id: r.id,
     name: r.name,
+    handle: r.handle ? `@${r.handle}` : undefined,
     where: r.where_when || '',
     avatarId: avatar(r.avatar_path),
     bannerId: banner(r.banner_path),
     banner: r.banner || undefined,
     memberIds,
+    adminIds,
     createdAt: ms(r.created_at),
     createdBy: r.created_by || undefined,
   };
@@ -330,14 +334,14 @@ export function toData(rows: Rows): Data {
   const people = rows.profiles.map(toPerson);
 
   const membersByClub = group(rows.clubMembers, (m) => m.club_id);
-  const clubs = rows.clubs.map((c) =>
-    toClub(
+  const clubs = rows.clubs.map((c) => {
+    const roster = (membersByClub.get(c.id) || []).sort((a, b) => ms(a.joined_at) - ms(b.joined_at));
+    return toClub(
       c,
-      (membersByClub.get(c.id) || [])
-        .sort((a, b) => ms(a.joined_at) - ms(b.joined_at))
-        .map((m) => m.profile_id),
-    ),
-  );
+      roster.map((m) => m.profile_id),
+      roster.filter((m) => m.club_role === 'admin').map((m) => m.profile_id),
+    );
+  });
 
   const contribByPost = group(rows.contributors, (x) => x.post_id);
   const itemsByPost = group(rows.items, (x) => x.post_id);

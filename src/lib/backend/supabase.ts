@@ -382,6 +382,7 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
         sb.from('clubs').insert({
           id: club.id,
           name: club.name,
+          handle: (club.handle || '').replace(/^@/, '') || null,
           where_when: club.where,
           avatar_path: storagePath(club.avatarId),
           created_by: id,
@@ -396,6 +397,7 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
       const row: Partial<ClubRow> = {};
       if (patch.name !== undefined) row.name = patch.name;
       if (patch.where !== undefined) row.where_when = patch.where;
+      if (patch.handle !== undefined) row.handle = (patch.handle || '').replace(/^@/, '') || null;
       if ('avatarId' in patch) row.avatar_path = storagePath(patch.avatarId);
       if ('bannerId' in patch) row.banner_path = storagePath(patch.bannerId);
       if ('banner' in patch) row.banner = patch.banner ?? null;
@@ -410,6 +412,16 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
     },
     removeMember: async (clubId, personId) =>
       run('member', sb.from('club_members').delete().match({ club_id: clubId, profile_id: personId })),
+    /* 0012 decides whether this is allowed; the error it raises for the last
+       admin is written to be read, so it goes straight to the toast */
+    setClubAdmin: async (clubId, personId, on) =>
+      run(
+        'member',
+        sb
+          .from('club_members')
+          .update({ club_role: on ? 'admin' : 'member' })
+          .match({ club_id: clubId, profile_id: personId }),
+      ),
 
     /* The doorway. Every one of these is a security definer function, and the
        error it raises is written to be read by a person, so it goes straight

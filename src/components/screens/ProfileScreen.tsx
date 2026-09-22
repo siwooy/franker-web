@@ -8,9 +8,19 @@ import { Dropdown } from '@/components/primitives/Dropdown';
 import { JoinButton } from '@/components/primitives/JoinButton';
 import { BANNER_PRESETS, Banner, BannerArt } from '@/components/primitives/Banner';
 import type { ID, PostItem, ProfileTab } from '@/data/types';
-import { isMemberOf, pendingInvitesOf, pendingRequestsOf } from '@/lib/derive';
+import { isAdminOf, isMemberOf, pendingInvitesOf, pendingRequestsOf } from '@/lib/derive';
 import { pickFiles, putFile } from '@/lib/files';
-import { bytes, fileKind, handleFor, names, plural, since } from '@/lib/format';
+import {
+  USERNAME_RULE,
+  bytes,
+  fileKind,
+  handleFor,
+  handleForClub,
+  names,
+  plural,
+  since,
+  usernameOf,
+} from '@/lib/format';
 import { Hover } from '@/lib/hover';
 import {
   clubById,
@@ -705,14 +715,28 @@ function ProfileForm({ onDone }: { onDone: () => void }) {
   );
 }
 
-function ClubForm({ club, onDone }: { club: { id: string; name: string; where: string }; onDone: () => void }) {
+function ClubForm({
+  club,
+  onDone,
+}: {
+  club: { id: string; name: string; where: string; handle?: string };
+  onDone: () => void;
+}) {
   const { actions } = useFranker();
   const [name, setName] = useState(club.name);
   const [where, setWhere] = useState(club.where);
+  const [handle, setHandle] = useState((club.handle || '').replace(/^@/, ''));
+
+  const tag = usernameOf(handle) || handleForClub(name);
+  const badTag = !USERNAME_RULE.test(tag);
 
   const save = () => {
-    if (!name.trim()) return;
-    actions.updateClub(club.id, { name: name.trim().toLowerCase(), where: where.trim() });
+    if (!name.trim() || badTag) return;
+    actions.updateClub(club.id, {
+      name: name.trim().toLowerCase(),
+      where: where.trim(),
+      handle: tag,
+    });
     onDone();
   };
 
@@ -721,10 +745,21 @@ function ClubForm({ club, onDone }: { club: { id: string; name: string; where: s
       <div style={{ fontSize: 15, fontWeight: 800 }}>edit club</div>
       <Label>name</Label>
       <Field value={name} onChange={(e) => setName(e.target.value)} />
+      <Label>tag · how people write about it</Label>
+      <Field
+        value={handle}
+        onChange={(e) => setHandle(e.target.value)}
+        placeholder={handleForClub(name)}
+        autoCapitalize="none"
+        spellCheck={false}
+      />
+      <div style={{ fontSize: 12, fontWeight: 700, color: badTag ? C.ink : C.quietText, paddingLeft: 2 }}>
+        {badTag ? '3 to 20 of a-z, 0-9 or _' : `@${tag}`}
+      </div>
       <Label>where and when it meets</Label>
       <Field value={where} onChange={(e) => setWhere(e.target.value)} />
       <div style={{ display: 'flex', gap: 8, marginTop: 2 }}>
-        <Btn onClick={save} disabled={!name.trim()}>
+        <Btn onClick={save} disabled={!name.trim() || badTag}>
           save
         </Btn>
         <TextButton onClick={onDone}>cancel</TextButton>
@@ -749,6 +784,7 @@ function Members({ clubId }: { clubId: string }) {
 
   const server = mode === 'server';
   const iAmIn = !!data.meId && club.memberIds.includes(data.meId);
+  const iAmAdmin = isAdminOf(data, clubId);
   const invites = pendingInvitesOf(data, clubId);
   const requests = pendingRequestsOf(data, clubId);
 
@@ -880,6 +916,8 @@ function Members({ clubId }: { clubId: string }) {
       {club.memberIds.map((id) => {
         const m = personById(data, id);
         if (!m) return null;
+        const isAdmin = club.adminIds.length ? club.adminIds.includes(id) : club.createdBy === id;
+        const lastAdmin = isAdmin && club.adminIds.length <= 1;
         return (
           <div key={id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '5px 2px' }}>
             <Avatar
@@ -913,8 +951,36 @@ function Members({ clubId }: { clubId: string }) {
               {m.name}
               {id === data.meId && <span style={{ color: C.quietText, fontWeight: 400 }}> · you</span>}
             </Hover>
-            {id !== data.meId && (
-              <TextButton onClick={() => actions.removeMember(clubId, id)}>remove</TextButton>
+
+            {isAdmin && (
+              <span
+                style={{
+                  flex: 'none',
+                  fontSize: 11,
+                  fontWeight: 800,
+                  color: C.soft,
+                  border: `1.5px solid ${C.hairline}`,
+                  padding: '2px 7px',
+                  borderRadius: '8px 6px 9px 7px',
+                }}
+              >
+                admin
+              </span>
+            )}
+
+            {/* Only an administrator takes somebody off a roster, and leaving
+                is always your own to do. The last admin cannot step down or be
+                removed — 0012 refuses it on the server too, because a club
+                with nobody able to administer it has no way back. */}
+            {iAmAdmin && id !== data.meId && (
+              <TextButton onClick={() => actions.setClubAdmin(clubId, id, !isAdmin)}>
+                {isAdmin ? (lastAdmin ? '' : 'not admin') : 'make admin'}
+              </TextButton>
+            )}
+            {id === data.meId ? (
+              !lastAdmin && <TextButton onClick={() => actions.removeMember(clubId, id)}>leave</TextButton>
+            ) : (
+              iAmAdmin && <TextButton onClick={() => actions.removeMember(clubId, id)}>remove</TextButton>
             )}
           </div>
         );

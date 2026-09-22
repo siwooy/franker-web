@@ -82,6 +82,8 @@ recoverable by running the whole set again.
 | `0009_thread_participants_fix.sql` | **required** — without it no dm, room or group can be opened at all |
 | `0010_banners.sql` | a banner a profile or a club chose — a picture, or one of the drawings |
 | `0011_follows_are_readable.sql` | opens the follow graph for reading, so a profile can show who follows it |
+| `0012_club_admins.sql` | only an administrator takes somebody off a roster; the creator is one |
+| `0013_club_handles.sql` | gives every club an @tag, so a club can be mentioned like a person |
 
 Either paste each file into the SQL editor in order, or from a checkout:
 
