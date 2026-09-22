@@ -1,3 +1,4 @@
+import { RichText } from '@/components/primitives/RichText';
 import { Icon } from '@/components/icons/Icon';
 import { PostCard } from '@/components/feed/PostCard';
 import { Avatar } from '@/components/primitives/Avatar';
@@ -70,7 +71,7 @@ export function PostScreen() {
               </div>
 
               <div style={{ fontSize: 16, lineHeight: 1.5, marginTop: 3, textWrap: 'pretty' }}>
-                {k.text}
+                <RichText text={k.text} />
               </div>
 
               <div style={{ display: 'flex', gap: 24, marginTop: 9 }}>

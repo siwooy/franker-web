@@ -17,6 +17,7 @@ import type {
   Todo,
 } from '@/data/types';
 import { handleOf, joinedStamp } from '../format';
+import { mentionsHandle } from '../mentions';
 import type { FilePurpose } from './types';
 
 /* The server's rows and the app's Data, and how one becomes the other. Pure
@@ -521,6 +522,41 @@ export function toNotices(rows: Rows, posts: Post[], clubs: Club[]): Notice[] {
       createdAt: ms(k.created_at),
     });
   }
+  /**
+   * Being mentioned. Nothing records a mention — it is the text — so this
+   * reads the text, which is also why it works on posts written before the
+   * feature existed. A post of your own that says your own name is not news.
+   */
+  const myHandle = rows.profiles.find((p) => p.id === me)?.username || '';
+  if (myHandle) {
+    for (const p of posts) {
+      if (p.personIds.includes(me) || !mentionsHandle(p.text, myHandle)) continue;
+      out.push({
+        id: `mention:${p.id}`,
+        kind: 'mention',
+        personId: p.personIds[0],
+        postId: p.id,
+        clubId: p.clubId,
+        createdAt: p.createdAt,
+      });
+    }
+    const byId = new Map(posts.map((p) => [p.id, p]));
+    for (const k of rows.comments) {
+      if (k.author_id === me || !mentionsHandle(k.body || '', myHandle)) continue;
+      const post = byId.get(k.post_id);
+      /* a reply to your own post already told you; this is for the rest */
+      if (!post || mine.has(post.id)) continue;
+      out.push({
+        id: `mention:${k.id}`,
+        kind: 'mention',
+        personId: k.author_id,
+        postId: post.id,
+        clubId: post.clubId,
+        createdAt: ms(k.created_at),
+      });
+    }
+  }
+
   const itemPost = new Map<string, Post>();
   for (const p of mine.values()) for (const it of p.items) itemPost.set(it.id, p);
   for (const v of rows.pollVotes) {

@@ -12,6 +12,7 @@ const ICON: Record<Notice['kind'], IconName> = {
   like: 'like',
   boost: 'boost',
   reply: 'reply',
+  mention: 'person',
   vote: 'lines',
   follow: 'person',
   member: 'personPlus',
@@ -20,10 +21,9 @@ const ICON: Record<Notice['kind'], IconName> = {
 };
 
 /**
- * What other people did to your posts and clubs, newest first — x's
- * notifications tab, without the "verified" and "mentions" splits, because
- * franker has neither. Everything above the line is new since you last
- * looked; opening the screen draws the line.
+ * What other people did to your posts and clubs, newest first. Everything
+ * above the line is new since you last looked; opening the screen draws the
+ * line.
  */
 export function NotificationsScreen() {
   const { data, actions, mode } = useFranker();
@@ -166,6 +166,8 @@ function describe(n: Notice, who: string, club?: string): string {
       return `${who} boosted your post${where}`;
     case 'reply':
       return `${who} replied to your post${where}`;
+    case 'mention':
+      return `${who} mentioned you${where}`;
     case 'vote':
       return `${who} voted in your poll${where}`;
     case 'follow':

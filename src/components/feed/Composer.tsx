@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Dropdown } from '@/components/primitives/Dropdown';
+import { useMentions } from '@/components/primitives/MentionBox';
 import { Icon, type IconName } from '@/components/icons/Icon';
 import { Avatar } from '@/components/primitives/Avatar';
 import { Btn, EmptyCard, TextButton } from '@/components/primitives/Controls';
@@ -39,6 +40,7 @@ export function Composer() {
      every post on screen, with its photos. On a phone that is the whole
      feed rebuilt per character. */
   const [draft, setDraft] = useState('');
+  const mentions = useMentions(composerRef, draft, setDraft);
   /* `posting` flips exactly when a post is accepted, so it is the signal to
      clear. Clearing on click instead would lose the text when publish is
      refused, or empty the box while the "who are you?" sheet is still up
@@ -372,7 +374,14 @@ export function Composer() {
         <textarea
           ref={composerRef}
           value={draft}
-          onChange={(e) => setDraft(e.target.value)}
+          onChange={(e) => {
+            setDraft(e.target.value);
+            mentions.look();
+          }}
+          onKeyUp={mentions.look}
+          onClick={mentions.look}
+          onKeyDown={mentions.onKeyDown}
+          onBlur={mentions.close}
           rows={2}
           placeholder="write a post"
           style={{
@@ -388,6 +397,7 @@ export function Composer() {
             minHeight: 64,
           }}
         />
+        {mentions.list}
 
         {ui.attachments.length > 0 && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
