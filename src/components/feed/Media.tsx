@@ -66,7 +66,11 @@ export function PhotoFill({
   const src = useFileUrl(fileId);
   return (
     <>
-      <ScribbleFill loading={!!fileId && !src} />
+      {/* only while there is nothing to show. It used to render underneath the
+          image as well, which was invisible while the image covered its box —
+          and then the lightbox started containing instead, and the scribble
+          appeared in the letterboxing on either side. */}
+      {!src && <ScribbleFill loading={!!fileId} />}
       {src && (
         <img
           src={src}
