@@ -565,28 +565,15 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
     },
     createThread: async (thread, participantIds) => {
       const meNow = need();
-      await run(
-        'chat',
-        sb.from('threads').insert({
-          id: thread.id,
-          kind: thread.kind,
-          club_id: thread.kind === 'room' ? thread.clubId : null,
-          title: thread.kind === 'group' ? thread.title || null : null,
-          created_by: meNow,
-        }),
-      );
-      const ids = [...new Set([meNow, ...participantIds])];
-      await run(
-        'chat',
-        sb.from('thread_participants').upsert(
-          ids.map((profile_id) => ({
-            thread_id: thread.id,
-            profile_id,
-            last_read_at: profile_id === meNow ? iso(thread.readAt) : undefined,
-          })),
-          { ignoreDuplicates: true },
-        ),
-      );
+      const { data, error } = await sb.rpc('start_thread', {
+        want_id: thread.id,
+        want_kind: thread.kind,
+        want_club: thread.kind === 'room' ? thread.clubId : null,
+        want_title: thread.kind === 'group' ? thread.title || null : null,
+        others: [...new Set(participantIds.filter((p) => p && p !== meNow))],
+      });
+      if (error) throw new Error(error.message);
+      return (data as ID) || thread.id;
     },
     renameThread: async (threadId, title) => {
       need();

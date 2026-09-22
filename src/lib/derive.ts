@@ -67,6 +67,8 @@ export function isMemberOf(d: Data, clubId: ID): boolean {
 export function isAdminOf(d: Data, clubId: ID): boolean {
   const club = clubById(d, clubId);
   if (!club || !d.meId) return false;
+  /* the school has no administrator on purpose, and the server agrees */
+  if (club.general) return false;
   /* a club made before 0012 has no admin list; its creator still counts */
   if (!club.adminIds.length) return club.createdBy === d.meId || !club.createdBy;
   return club.adminIds.includes(d.meId);

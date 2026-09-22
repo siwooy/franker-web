@@ -76,6 +76,7 @@ export interface ClubRow {
   id: string;
   name: string;
   handle: string | null;
+  general?: boolean | null;
   where_when: string;
   avatar_path: string | null;
   banner_path: string | null;
@@ -288,6 +289,7 @@ export function toClub(r: ClubRow, memberIds: ID[], adminIds: ID[] = []): Club {
     banner: r.banner || undefined,
     memberIds,
     adminIds,
+    general: !!r.general,
     createdAt: ms(r.created_at),
     createdBy: r.created_by || undefined,
   };

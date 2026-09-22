@@ -1,7 +1,7 @@
 import { TextButton } from '@/components/primitives/Controls';
 import type { ID } from '@/data/types';
 import { doorState, inviteFor, requestFor } from '@/lib/derive';
-import { useFranker } from '@/state/store';
+import { clubById, useFranker } from '@/state/store';
 import { C, T } from '@/styles/theme';
 
 /**
@@ -30,6 +30,9 @@ export function JoinButton({
 }) {
   const { data, actions, mode } = useFranker();
   if (mode !== 'server') return null;
+
+  /* nothing to ask of the school: you are already in it and always were */
+  if (clubById(data, clubId)?.general) return null;
 
   const state = doorState(data, clubId);
   if (state === 'member') return null;

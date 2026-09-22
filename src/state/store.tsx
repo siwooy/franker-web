@@ -605,7 +605,15 @@ export function FrankerProvider({
       if (thread && isUnread(dataRef.current, thread)) remote(backend.write.markRead(id, at));
     };
 
-    const ensureThread = (kind: 'dm' | 'room', subjectId: ID): ID => {
+/**
+     * Open a thread, making it if it is not there.
+     *
+     * The id comes back from the server rather than being decided here: a
+     * club room and a dm are unique, and the one that already exists may be
+     * one this account cannot see yet. Guessing locally is what produced
+     * fifteen invisible threads and a club room nobody could ever open.
+     */
+    const ensureThread = async (kind: 'dm' | 'room', subjectId: ID): Promise<ID> => {
       const d = dataRef.current;
       const existing = d.threads.find((t) =>
         kind === 'dm' ? t.personId === subjectId : t.clubId === subjectId,
@@ -622,9 +630,13 @@ export function FrankerProvider({
         msgs: [],
         readAt: Date.now(),
       };
-      patchData((prev) => ({ threads: [thread, ...prev.threads] }));
-      remote(backend.write.createThread(thread, others));
-      return thread.id;
+      const id = await backend.write.createThread(thread, others);
+      patchData((prev) =>
+        prev.threads.some((t) => t.id === id)
+          ? {}
+          : { threads: [{ ...thread, id }, ...prev.threads] },
+      );
+      return id;
     };
 
     /**
@@ -1088,14 +1100,16 @@ export function FrankerProvider({
       openThread,
       closeThread: () => setUi({ openThread: null, msgDraft: '' }),
       threadWith: (personId) => {
-        const id = ensureThread('dm', personId);
         setUi({ screen: 'messages' });
-        window.setTimeout(() => openThread(id), 30);
+        void ensureThread('dm', personId)
+          .then(openThread)
+          .catch((e) => flash(e instanceof Error ? e.message.toLowerCase() : "that chat didn't open"));
       },
       threadForClub: (clubId) => {
-        const id = ensureThread('room', clubId);
         setUi({ screen: 'messages' });
-        window.setTimeout(() => openThread(id), 30);
+        void ensureThread('room', clubId)
+          .then(openThread)
+          .catch((e) => flash(e instanceof Error ? e.message.toLowerCase() : "that room didn't open"));
       },
       /**
        * A group. Unlike a dm or a room it is never reused — two people can
@@ -1114,10 +1128,16 @@ export function FrankerProvider({
           msgs: [],
           readAt: Date.now(),
         };
-        patchData((prev) => ({ threads: [thread, ...prev.threads] }));
-        remote(backend.write.createThread(thread, others));
         setUi({ screen: 'messages' });
-        window.setTimeout(() => openThread(thread.id), 30);
+        void backend.write
+          .createThread(thread, others)
+          .then((id) => {
+            patchData((prev) =>
+              prev.threads.some((t) => t.id === id) ? {} : { threads: [{ ...thread, id }, ...prev.threads] },
+            );
+            openThread(id);
+          })
+          .catch((e) => flash(e instanceof Error ? e.message.toLowerCase() : "that group didn't open"));
       },
       renameThread: (threadId, title) => {
         const clean = title.trim();
