@@ -3,7 +3,7 @@ import { Icon, type IconName } from '@/components/icons/Icon';
 import { Avatar } from '@/components/primitives/Avatar';
 import { Btn, Field, Label, TextButton } from '@/components/primitives/Controls';
 import { backend } from '@/lib/backend';
-import { pickFiles, putFile } from '@/lib/files';
+import { IMAGE_ACCEPT, pickFiles, putFile, shrinkImage } from '@/lib/files';
 import { USERNAME_RULE, usernameOf } from '@/lib/format';
 import { Hover } from '@/lib/hover';
 import { me as meOf, useFranker } from '@/state/store';
@@ -23,11 +23,15 @@ export function SettingsScreen() {
   const [note, setNote] = useState('');
 
   const pickAvatar = async () => {
-    const [file] = await pickFiles('image/*');
+    const [file] = await pickFiles(IMAGE_ACCEPT);
     if (!file) return;
     actions.requireMe('change your picture', async () => {
-      const avatarId = await putFile(file, 'avatar');
-      actions.saveProfile({ avatarId });
+      try {
+        const avatarId = await putFile(await shrinkImage(file), 'avatar');
+        actions.saveProfile({ avatarId });
+      } catch (err) {
+        actions.flash(err instanceof Error ? err.message.toLowerCase() : "that picture didn't upload");
+      }
     });
   };
 

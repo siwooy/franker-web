@@ -4,7 +4,7 @@ import { Avatar } from '@/components/primitives/Avatar';
 import { Btn, EmptyCard, Field, FormCard, Label, TextButton } from '@/components/primitives/Controls';
 import { JoinButton } from '@/components/primitives/JoinButton';
 import type { Club } from '@/data/types';
-import { pickFiles, putFile } from '@/lib/files';
+import { IMAGE_ACCEPT, pickFiles, putFile, shrinkImage } from '@/lib/files';
 import { plural, rad, since } from '@/lib/format';
 import { Hover } from '@/lib/hover';
 import { flat, useFranker } from '@/state/store';
@@ -68,8 +68,8 @@ function NewClubForm({ onDone }: { onDone: () => void }) {
   const [avatarId, setAvatarId] = useState<string | undefined>();
 
   const pickAvatar = async () => {
-    const [file] = await pickFiles('image/*');
-    if (file) setAvatarId(await putFile(file, 'avatar'));
+    const [file] = await pickFiles(IMAGE_ACCEPT);
+    if (file) setAvatarId(await putFile(await shrinkImage(file), 'avatar'));
   };
 
   const create = () => {
