@@ -10,6 +10,7 @@ import { bytes, fileKind, n, names, safeHref, since, stamp } from '@/lib/format'
 import { Hover } from '@/lib/hover';
 import { clubById, me, personById, useFranker } from '@/state/store';
 import { postLink } from '@/lib/route';
+import { isMemberOf } from '@/lib/derive';
 import { C, EASE, T } from '@/styles/theme';
 import { KindBadge, PhotoFill, VideoStage } from './Media';
 
@@ -49,7 +50,18 @@ export function PostCard({ post: p }: { post: Post }) {
   const ownPost = !!my && p.personIds[0] === my;
   const you = me(data);
   const menuBtn = useRef<HTMLElement>(null);
+  const hatBtn = useRef<HTMLElement>(null);
   const reply = useMentions(replyRef, ui.replyDraft, (next) => actions.setUi({ replyDraft: next }));
+  /* the clubs you could speak for, and the one you currently are */
+  const myClubs = data.clubs.filter((c) => !c.general && isMemberOf(data, c.id));
+  const hat = ui.actingAs ? myClubs.find((c) => c.id === ui.actingAs) : undefined;
+  /* the comment this reply answers, when it answers one */
+  const answering = ui.replyTo ? p.comments.find((k) => k.id === ui.replyTo) : undefined;
+  const answeringWho = answering
+    ? (answering.asClubId && clubById(data, answering.asClubId)?.name) ||
+      personById(data, answering.personId)?.name ||
+      'someone'
+    : '';
 
   const openClub = (e: MouseEvent) => {
     e.stopPropagation();
@@ -485,6 +497,7 @@ export function PostCard({ post: p }: { post: Post }) {
           <Hover
             as="button"
             type="button"
+            title={hat ? `share in as ${hat.name}` : boosted ? 'undo share' : 'share in'}
             onClick={(e: MouseEvent) => {
               e.stopPropagation();
               actions.toggleBoost(p.id);
@@ -541,22 +554,121 @@ export function PostCard({ post: p }: { post: Post }) {
         </div>
 
         {detail && (
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: '36px 1fr auto',
-              gap: 12,
-              alignItems: 'center',
-              padding: '14px 0 4px',
-            }}
-          >
-            <Avatar
-              name={you?.name || 'you'}
-              fileId={you?.avatarId}
-              size={36}
-              radius="13px 10px 12px 11px"
-              bg={C.ink}
-            />
+          <div style={{ padding: '14px 0 4px' }}>
+            {/* what this reply is aimed at, and the way out of aiming it */}
+            {!!answering && (
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  fontSize: 13,
+                  fontWeight: 700,
+                  color: C.quietText,
+                  paddingBottom: 8,
+                }}
+              >
+                replying to {answeringWho}
+                <Hover
+                  as="button"
+                  type="button"
+                  aria-label="reply to the post instead"
+                  onClick={() => actions.replyToComment(null)}
+                  style={{
+                    display: 'grid',
+                    placeItems: 'center',
+                    width: 24,
+                    height: 24,
+                    border: 'none',
+                    background: C.wash,
+                    color: C.ink,
+                    borderRadius: '9px 7px 8px 6px',
+                    cursor: 'pointer',
+                    transition: T,
+                  }}
+                  hoverStyle={{ background: 'rgba(255,255,255,.9)' }}
+                >
+                  <Icon name="plus" size={14} style={{ transform: 'rotate(45deg)' }} />
+                </Hover>
+              </div>
+            )}
+
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: '36px 1fr auto',
+                gap: 12,
+                alignItems: 'center',
+              }}
+            >
+            {/* who is about to speak. one club, one tap; more than one, a menu.
+                the setting sticks, so a boost made afterwards carries it too. */}
+            <Hover
+              ref={hatBtn}
+              as="button"
+              type="button"
+              aria-label={hat ? `speaking as ${hat.name}` : 'speaking as you'}
+              title={hat ? `speaking as ${hat.name}` : 'speaking as you'}
+              disabled={!myClubs.length}
+              onClick={() => {
+                if (myClubs.length === 1) actions.setActingAs(hat ? null : myClubs[0].id);
+                else actions.setUi({ hatMenu: !ui.hatMenu });
+              }}
+              style={{
+                border: 'none',
+                background: 'none',
+                padding: 0,
+                cursor: myClubs.length ? 'pointer' : 'default',
+              }}
+            >
+              <Avatar
+                name={hat?.name || you?.name || 'you'}
+                club={!!hat}
+                fileId={hat?.avatarId || you?.avatarId}
+                size={36}
+                radius="13px 10px 12px 11px"
+                bg={C.ink}
+              />
+            </Hover>
+            <Dropdown
+              open={!!ui.hatMenu}
+              onClose={() => actions.setUi({ hatMenu: false })}
+              anchorRef={hatBtn}
+              align="left"
+            >
+              {[{ id: '', name: you?.name || 'you' }, ...myClubs].map((o) => (
+                <Hover
+                  key={o.id || 'me'}
+                  as="button"
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    actions.setActingAs(o.id || null);
+                    actions.setUi({ hatMenu: false });
+                  }}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 10,
+                    minHeight: 44,
+                    textAlign: 'left',
+                    border: 'none',
+                    background: 'none',
+                    color: C.ink,
+                    fontFamily: 'inherit',
+                    fontSize: 14,
+                    fontWeight: (ui.actingAs || '') === o.id ? 800 : 600,
+                    padding: '9px 10px',
+                    borderRadius: '11px 8px 10px 9px',
+                    cursor: 'pointer',
+                    transition: `background .3s ${EASE.scribble}`,
+                  }}
+                  hoverStyle={{ background: C.tint4 }}
+                >
+                  {o.id ? `as ${o.name}` : 'as yourself'}
+                </Hover>
+              ))}
+            </Dropdown>
             <input
               type="text"
               ref={replyRef}
@@ -572,7 +684,7 @@ export function PostCard({ post: p }: { post: Post }) {
                 if (reply.onKeyDown(e)) return;
                 if (e.key === 'Enter') actions.sendReply(p.id);
               }}
-              placeholder={`reply to ${clubName}`}
+              placeholder={answering ? `reply to ${answeringWho}` : `reply to ${clubName}`}
               style={{
                 minWidth: 0,
                 border: 'none',
@@ -603,6 +715,7 @@ export function PostCard({ post: p }: { post: Post }) {
             >
               reply
             </button>
+            </div>
           </div>
         )}
       </div>

@@ -11,12 +11,11 @@ import type { Data, ID, Screen } from '@/data/types';
  *     /                 feed
  *     /explore          and the rest of the nav, by their own name
  *     /post/<id>        one post
- *     /@<username>      a person
- *     /club/<id>        a club
+ *     /@<name>          a person, or a club — both have tags
+ *     /club/<id>        a club, for links written before clubs had one
  *
- * Clubs go by id because a club has a name, not a handle, and two clubs may
- * share a name. People go by @username because they have one, it is unique,
- * and it is what the app calls them everywhere else.
+ * Both go by @tag, because 0013 gave clubs one. The id paths are kept because
+ * links written before that exist and should keep working.
  */
 
 /** the screens that are simply their own name */
@@ -45,7 +44,12 @@ export function pathOf(ui: RouteState, data: Data): string {
   if (ui.screen === 'post') return ui.openPost ? `/post/${ui.openPost}` : '/';
   if (ui.screen === 'profile') {
     if (!ui.profileOf) return '/';
-    if (ui.profileKind === 'club') return `/club/${ui.profileOf}`;
+    if (ui.profileKind === 'club') {
+      /* a club has a tag now, so it has an address made of that tag. the id
+         path still resolves, for links written before there were handles. */
+      const tag = (data.clubs.find((c) => c.id === ui.profileOf)?.handle || '').replace(/^@/, '');
+      return tag ? `/@${tag}` : `/club/${ui.profileOf}`;
+    }
     const handle = data.people.find((p) => p.id === ui.profileOf)?.handle || '';
     /* handle is stored with its @; a person with none falls back to the id so
        the url still round-trips */
@@ -92,11 +96,17 @@ export function routeOf(path: string, data: Data): Partial<RouteState> | null {
     return { screen: 'profile', profileOf: seg[1], profileKind: 'person' };
   }
 
+  /* One @ for both. A person wins a collision, the same way the mention
+     autocomplete ranks them, because a name is the more specific thing to have
+     typed — and the two namespaces are separate on the server, so a collision
+     is possible. */
   if (seg[0].startsWith('@') && seg.length === 1) {
     const want = seg[0].slice(1).toLowerCase();
     const who = data.people.find((p) => p.handle.replace(/^@/, '').toLowerCase() === want);
-    if (!who) return null;
-    return { screen: 'profile', profileOf: who.id, profileKind: 'person' };
+    if (who) return { screen: 'profile', profileOf: who.id, profileKind: 'person' };
+    const club = data.clubs.find((c) => (c.handle || '').replace(/^@/, '').toLowerCase() === want);
+    if (club) return { screen: 'profile', profileOf: club.id, profileKind: 'club' };
+    return null;
   }
 
   return null;
@@ -105,4 +115,9 @@ export function routeOf(path: string, data: Data): Partial<RouteState> | null {
 /** the link `copy link` and the share sheet hand out */
 export function postLink(id: ID): string {
   return `${location.origin}/post/${id}`;
+}
+
+/** the same, pointed at one thing said underneath it */
+export function commentLink(postId: ID, commentId: ID): string {
+  return `${postLink(postId)}#c${commentId}`;
 }

@@ -108,6 +108,17 @@ export interface Comment {
   text: string;
   createdAt: number;
   likes: ID[];
+  /** who reposted it, the way a post has boosts */
+  boosts: ID[];
+  /** the comment this answers, when it answers one rather than the post */
+  parentId?: ID;
+  /**
+   * The club this was said as, when somebody spoke for one rather than for
+   * themselves. personId is still the account that wrote it — a hat, not a
+   * disguise — and the database checks you are in the club before it lets you
+   * wear it.
+   */
+  asClubId?: ID;
 }
 
 export interface Post {
@@ -120,6 +131,8 @@ export interface Post {
   createdAt: number;
   likes: ID[];
   boosts: ID[];
+  /** for a boost made as a club: which club, by whom */
+  boostedAs?: Record<ID, ID>;
   comments: Comment[];
   /** the paper plane is still diving into the club avatar */
   landing?: boolean;

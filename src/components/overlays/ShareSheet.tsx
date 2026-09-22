@@ -1,7 +1,7 @@
 import { Avatar } from '@/components/primitives/Avatar';
 import { plural, since } from '@/lib/format';
 import { Hover } from '@/lib/hover';
-import { postLink } from '@/lib/route';
+import { commentLink, postLink } from '@/lib/route';
 import { clubById, personById, threadTitleId, useFranker } from '@/state/store';
 import { C, EASE, T } from '@/styles/theme';
 
@@ -11,6 +11,8 @@ export function ShareSheet() {
   if (ui.shareOf === null) return null;
   const post = data.posts.find((p) => p.id === ui.shareOf);
   const club = post ? clubById(data, post.clubId) : null;
+  const comment = post?.comments.find((k) => k.id === ui.shareComment);
+  const link = post ? (comment ? commentLink(post.id, comment.id) : postLink(post.id)) : '';
 
   return (
     <div
@@ -46,7 +48,9 @@ export function ShareSheet() {
         }}
       >
         <div>
-          <div style={{ fontSize: 17, fontWeight: 800 }}>send to a chat</div>
+          <div style={{ fontSize: 17, fontWeight: 800 }}>
+            {comment ? 'send this comment' : 'send to a chat'}
+          </div>
           <div style={{ fontSize: 13, color: C.quietText, marginTop: 2 }}>
             {post ? `${club?.name || 'a club'} · ${since(post.createdAt)}` : ''}
           </div>
@@ -160,7 +164,7 @@ export function ShareSheet() {
             as="button"
             type="button"
             onClick={() => {
-              if (post) navigator.clipboard?.writeText(postLink(post.id)).catch(() => undefined);
+              if (link) navigator.clipboard?.writeText(link).catch(() => undefined);
               actions.closeShare();
               actions.flash('link copied');
             }}

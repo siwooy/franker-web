@@ -75,9 +75,10 @@ export interface Writes {
   setFollow(id: ID, isClub: boolean, on: boolean): Promise<void>;
   publish(post: Post): Promise<void>;
   deletePost(post: Post): Promise<void>;
-  setReaction(postId: ID, kind: 'like' | 'boost', on: boolean): Promise<void>;
+  setReaction(postId: ID, kind: 'like' | 'boost', on: boolean, asClubId?: ID): Promise<void>;
   addComment(postId: ID, comment: Comment): Promise<void>;
-  setCommentLike(commentId: ID, on: boolean): Promise<void>;
+  setCommentReaction(commentId: ID, kind: 'like' | 'boost', on: boolean): Promise<void>;
+  deleteComment(commentId: ID): Promise<void>;
   vote(itemId: ID, optionId: ID | null): Promise<void>;
   /**
    * Makes the thread and everybody in it in one call, and hands back the id to
@@ -166,7 +167,8 @@ export const NO_WRITES: Writes = {
   deletePost: async () => undefined,
   setReaction: async () => undefined,
   addComment: async () => undefined,
-  setCommentLike: async () => undefined,
+  setCommentReaction: async () => undefined,
+  deleteComment: async () => undefined,
   vote: async () => undefined,
   createThread: async (thread) => thread.id,
   renameThread: async () => undefined,
