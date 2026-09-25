@@ -251,7 +251,9 @@ function Franker() {
         head.style.transform = p > 0.5 ? `translate3d(0, ${p / 2}px, 0)` : '';
       }
       /* and the logo already up there is the one that gets written */
-      if (!busy) traceLogo(headLogo.current, Math.min(1, p / THRESH));
+      /* pulling eats the logo away, stroke by stroke from the first; gone at the
+         line, it is written back in by the refresh (or reappears if you let go short) */
+      if (!busy) traceLogo(headLogo.current, p > 0.5 ? 1 + Math.min(1, p / THRESH) : 1);
     }, { p: 0.5 });
 
     const refresh = async () => {
@@ -405,7 +407,8 @@ function Franker() {
             {/* the bar with you, the logo and the pen belongs to the feed alone;
                 every other screen starts at its own title */}
             {phone && screen === 'feed' && <PhoneTopBar logoRef={(el) => (headLogo.current = el)} />}
-            <ScreenHeader />
+            {/* inside a chat on a phone the chat's own header is the header */}
+            {!(phone && screen === 'messages' && ui.openThread) && <ScreenHeader />}
           </div>
 
 
