@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import { Lightbox } from '@/components/overlays/Lightbox';
 import { PeopleSheet } from '@/components/overlays/PeopleSheet';
 import { ShareSheet, Toast } from '@/components/overlays/ShareSheet';
@@ -22,6 +22,7 @@ import { RightRail } from '@/components/shell/RightRail';
 import { ScreenHeader } from '@/components/shell/ScreenHeader';
 import { Skeleton } from '@/components/shell/Skeleton';
 import { isLocked } from '@/lib/derive';
+import { DUR, play, setScroller, takeBack, usePresence } from '@/lib/motion';
 import { FrankerProvider, useFranker, type FrankerProps } from '@/state/store';
 import { C, FONT } from '@/styles/theme';
 
@@ -85,6 +86,68 @@ function Franker() {
     // closing is the sheet's own business; reopening is not
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [screen, locked, ui.booting]);
+
+  /* ---------- moving between screens ----------
+     The middle column is one scroller shared by every screen, so it used to
+     carry its scroll position from one to the next: open a post from far down
+     the feed and the post opened far down too, and coming back put you
+     wherever that shorter page had clamped. Each place now keeps its own
+     position. Going in starts at the top; coming back (the back button, or the
+     browser's) returns to exactly where you were; the tabs each remember
+     theirs, the way every feed app does.
+
+     And screens arrive rather than swap: a step in slides from the right, a
+     step back from the left, a change of tab settles up into place. */
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const routeKey =
+    screen === 'post'
+      ? `post:${ui.openPost}`
+      : screen === 'profile'
+        ? `profile:${ui.profileKind}:${ui.profileOf}`
+        : screen === 'feed'
+          ? `feed:${ui.tab}`
+          : screen;
+  const positions = useRef(new Map<string, number>());
+  const shownKey = useRef(routeKey);
+  const wasBooting = useRef(ui.booting);
+
+  useEffect(() => {
+    const el = scrollRef.current;
+    setScroller(el);
+    if (!el) return;
+    const remember = () => positions.current.set(shownKey.current, el.scrollTop);
+    el.addEventListener('scroll', remember, { passive: true });
+    return () => {
+      el.removeEventListener('scroll', remember);
+      setScroller(null);
+    };
+  }, []);
+
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    const content = el?.firstElementChild;
+    /* the skeleton giving way to the real thing: a crossfade, not a cut */
+    if (wasBooting.current && !ui.booting) {
+      wasBooting.current = false;
+      shownKey.current = routeKey;
+      play(content, [{ opacity: 0 }, { opacity: 1 }], 280);
+      return;
+    }
+    wasBooting.current = ui.booting;
+    const before = shownKey.current;
+    if (before === routeKey || !el) return;
+    shownKey.current = routeKey;
+    const deep = (k: string) => k.startsWith('post:') || k.startsWith('profile:');
+    const back = takeBack() || (deep(before) && !deep(routeKey));
+    const saved = positions.current.get(routeKey);
+    /* the same scroller, reused: a step back, or a tab, gets its place back */
+    el.scrollTop = saved !== undefined && (back || !deep(routeKey)) ? saved : 0;
+    if (back) play(content, [{ opacity: 0, translate: '-28px 0' }, { opacity: 1, translate: '0 0' }], DUR);
+    else if (deep(routeKey)) play(content, [{ opacity: 0, translate: '28px 0' }, { opacity: 1, translate: '0 0' }], DUR);
+    else play(content, [{ opacity: 0, translate: '0 10px' }, { opacity: 1, translate: '0 0' }], 280);
+  }, [routeKey, ui.booting]);
+
+  const setup = usePresence(ui.setupOpen, 240);
 
   const phone = vw < 720;
   /* While booting, messages should lay out like messages — the skeleton draws
@@ -162,9 +225,11 @@ function Franker() {
           <ScreenHeader />
 
           <div
+            ref={scrollRef}
             style={{
               flex: 1,
               minHeight: 0,
+              overscrollBehavior: 'contain',
               /* messages manages its own panes; every other screen just scrolls */
               display: screen === 'messages' && !blocked ? 'flex' : 'block',
               flexDirection: 'column',
@@ -210,7 +275,7 @@ function Franker() {
       <PeopleSheet />
       <Lightbox />
       <Toast />
-      {ui.setupOpen && <SetupScreen />}
+      {setup.mounted && <SetupScreen leaving={setup.leaving} />}
       {phone && <PhoneTabBar />}
     </div>
   );

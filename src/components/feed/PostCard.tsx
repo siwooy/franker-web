@@ -4,23 +4,18 @@ import { RichText } from '@/components/primitives/RichText';
 import { useMentions } from '@/components/primitives/MentionBox';
 import { Icon } from '@/components/icons/Icon';
 import { Avatar } from '@/components/primitives/Avatar';
+import { Count } from '@/components/primitives/Count';
+import { Reveal } from '@/components/primitives/Reveal';
 import type { MediaRef, Post, PostItem } from '@/data/types';
 import { downloadFile } from '@/lib/files';
-import { bytes, fileKind, n, names, safeHref, since, stamp } from '@/lib/format';
+import { bytes, fileKind, names, safeHref, since, stamp } from '@/lib/format';
 import { Hover } from '@/lib/hover';
 import { clubById, me, personById, useFranker } from '@/state/store';
 import { postLink } from '@/lib/route';
 import { isMemberOf } from '@/lib/derive';
+import { arm, armMedia, closeSlot, pop, useArrival } from '@/lib/motion';
 import { C, EASE, T } from '@/styles/theme';
 import { KindBadge, PhotoFill, VideoStage } from './Media';
-
-/** four scribbles flick off the avatar as the plane lands */
-const IMPACT = [
-  'M2.4 6.6 C1.4 5.4, .8 4.2, .4 3.1',
-  'M5.6 3.4 C5.2 2.2, 5 1.1, 5 .2',
-  'M22 7.4 C23 6.2, 23.7 5, 24 3.9',
-  'M2 12.6 C.9 12.4, .1 12.1, -.6 11.7',
-];
 
 export function PostCard({ post: p }: { post: Post }) {
   const { data, ui, actions, props, replyRef, vw } = useFranker();
@@ -51,6 +46,15 @@ export function PostCard({ post: p }: { post: Post }) {
   const you = me(data);
   const menuBtn = useRef<HTMLElement>(null);
   const hatBtn = useRef<HTMLElement>(null);
+  const cardRef = useRef<HTMLElement>(null);
+  const textRef = useRef<HTMLDivElement>(null);
+  /* a post you just wrote arrives as your own words, flying in from the
+     composer; one somebody else just wrote opens a slot at the top */
+  useArrival(p.id, cardRef, { kind: 'post', text: () => textRef.current });
+  const sendReply = () => {
+    arm(`comment:${p.id}`, replyRef.current);
+    actions.sendReply(p.id);
+  };
   const reply = useMentions(replyRef, ui.replyDraft, (next) => actions.setUi({ replyDraft: next }));
   /* the clubs you could speak for, and the one you currently are */
   const myClubs = data.clubs.filter((c) => !c.general && isMemberOf(data, c.id));
@@ -84,7 +88,6 @@ export function PostCard({ post: p }: { post: Post }) {
       radius="15px 11px 14px 12px"
       title={clubName}
       onClick={openClub}
-      style={p.landing ? { animation: `frankerImpact .55s ${EASE.impact} .8s both` } : undefined}
     />
   );
 
@@ -102,12 +105,25 @@ export function PostCard({ post: p }: { post: Post }) {
     },
     { label: 'copy link', run: copyLink },
     { label: saved ? 'remove from saved' : 'save post', run: () => { actions.setUi({ postMenu: null }); actions.toggleSave(p.id); } },
-    ...(ownPost ? [{ label: 'delete post', run: () => actions.deletePost(p.id) }] : []),
+    ...(ownPost
+      ? [
+          {
+            label: 'delete post',
+            run: () => {
+              actions.setUi({ postMenu: null });
+              /* in a list it folds away first; on its own page the page goes */
+              if (detail) actions.deletePost(p.id);
+              else closeSlot(cardRef.current).then(() => actions.deletePost(p.id));
+            },
+          },
+        ]
+      : []),
   ];
 
   return (
     <Hover
       as="article"
+      ref={cardRef}
       onClick={openPost}
       style={{
         display: 'grid',
@@ -123,42 +139,6 @@ export function PostCard({ post: p }: { post: Post }) {
     >
       <div style={{ display: detail ? 'none' : 'block', position: 'relative', width: av, height: av }}>
         {clubAvatar}
-        {p.landing && (
-          <>
-            <span
-              style={{
-                position: 'absolute',
-                left: 9,
-                top: 9,
-                display: 'block',
-                pointerEvents: 'none',
-                animation: 'frankerCrash .95s linear both',
-              }}
-            >
-              <Icon name="plane" size={27} stroke={1.75} color={C.ink} />
-            </span>
-            <svg
-              width={av}
-              height={av}
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke={C.quiet}
-              strokeWidth={1.6}
-              strokeLinecap="round"
-              style={{
-                position: 'absolute',
-                left: 0,
-                top: 0,
-                pointerEvents: 'none',
-                animation: 'frankerScribbleOut .5s cubic-bezier(.4,0,.3,1) .78s forwards',
-              }}
-            >
-              {IMPACT.map((d, i) => (
-                <path key={i} d={d} />
-              ))}
-            </svg>
-          </>
-        )}
       </div>
 
       <div style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -273,7 +253,7 @@ export function PostCard({ post: p }: { post: Post }) {
               </span>
             </button>
 
-            {ui.openContribs === p.id && (
+            <Reveal open={ui.openContribs === p.id}>
               <div
                 style={{
                   marginTop: 9,
@@ -360,7 +340,7 @@ export function PostCard({ post: p }: { post: Post }) {
                   );
                 })}
               </div>
-            )}
+            </Reveal>
           </div>
 
           <div data-post-menu="1" style={{ position: 'relative', marginLeft: 'auto', flex: 'none' }}>
@@ -428,6 +408,7 @@ export function PostCard({ post: p }: { post: Post }) {
 
         {!!p.text && (
           <div
+            ref={textRef}
             style={{
               fontSize: detail ? 19 : bodyText,
               lineHeight: 1.5,
@@ -465,6 +446,7 @@ export function PostCard({ post: p }: { post: Post }) {
             type="button"
             onClick={(e: MouseEvent) => {
               e.stopPropagation();
+              if (!liked) pop((e.currentTarget as HTMLElement).querySelector('svg'));
               actions.toggleLike(p.id);
             }}
             style={{
@@ -476,7 +458,7 @@ export function PostCard({ post: p }: { post: Post }) {
             hoverStyle={{ color: C.ink }}
           >
             <Icon name="like" size={17} fill={liked ? C.ink : 'none'} />
-            {counts ? n(p.likes.length) : 'like'}
+            {counts ? <Count n={p.likes.length} /> : 'like'}
           </Hover>
 
           <Hover
@@ -491,7 +473,7 @@ export function PostCard({ post: p }: { post: Post }) {
             hoverStyle={{ color: C.ink }}
           >
             <Icon name="reply" size={17} />
-            {counts ? n(p.comments.length) : 'reply'}
+            {counts ? <Count n={p.comments.length} /> : 'reply'}
           </Hover>
 
           <Hover
@@ -500,6 +482,7 @@ export function PostCard({ post: p }: { post: Post }) {
             title={hat ? `share in as ${hat.name}` : boosted ? 'undo share' : 'share in'}
             onClick={(e: MouseEvent) => {
               e.stopPropagation();
+              if (!boosted) pop((e.currentTarget as HTMLElement).querySelector('svg'));
               actions.toggleBoost(p.id);
             }}
             style={{
@@ -511,7 +494,7 @@ export function PostCard({ post: p }: { post: Post }) {
             hoverStyle={{ color: C.ink }}
           >
             <Icon name="boost" size={17} />
-            {counts ? n(p.boosts.length) : 'share in'}
+            {counts ? <Count n={p.boosts.length} /> : 'share in'}
           </Hover>
 
           {/* the glyph carries this one, the way the bookmark beside it does */}
@@ -537,6 +520,7 @@ export function PostCard({ post: p }: { post: Post }) {
             title={saved ? 'remove from saved' : 'save'}
             onClick={(e: MouseEvent) => {
               e.stopPropagation();
+              if (!saved) pop((e.currentTarget as HTMLElement).querySelector('svg'));
               actions.toggleSave(p.id);
             }}
             style={{
@@ -556,7 +540,7 @@ export function PostCard({ post: p }: { post: Post }) {
         {detail && (
           <div style={{ padding: '14px 0 4px' }}>
             {/* what this reply is aimed at, and the way out of aiming it */}
-            {!!answering && (
+            <Reveal open={!!answering}>
               <div
                 style={{
                   display: 'flex',
@@ -591,7 +575,7 @@ export function PostCard({ post: p }: { post: Post }) {
                   <Icon name="plus" size={14} style={{ transform: 'rotate(45deg)' }} />
                 </Hover>
               </div>
-            )}
+            </Reveal>
 
             <div
               style={{
@@ -682,7 +666,7 @@ export function PostCard({ post: p }: { post: Post }) {
               onBlur={reply.close}
               onKeyDown={(e) => {
                 if (reply.onKeyDown(e)) return;
-                if (e.key === 'Enter') actions.sendReply(p.id);
+                if (e.key === 'Enter') sendReply();
               }}
               placeholder={answering ? `reply to ${answeringWho}` : `reply to ${clubName}`}
               style={{
@@ -698,7 +682,7 @@ export function PostCard({ post: p }: { post: Post }) {
             />
             <button
               type="button"
-              onClick={() => actions.sendReply(p.id)}
+              onClick={sendReply}
               style={{
                 flex: 'none',
                 border: `1.5px solid ${C.ink}`,
@@ -768,6 +752,8 @@ function ItemView({ post: p, it, mediaHeight }: { post: Post; it: PostItem; medi
           caption: x.caption || '',
         }));
       const idx = list.findIndex((x) => x.itemId === it.id);
+      /* the picture opens out of this box, and closes back into it */
+      armMedia(it.id, e.currentTarget as HTMLElement);
       actions.openLightbox(list, idx < 0 ? 0 : idx);
     };
 
@@ -775,6 +761,7 @@ function ItemView({ post: p, it, mediaHeight }: { post: Post; it: PostItem; medi
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
         <div
           onClick={openMedia}
+          data-media={it.id}
           style={{
             position: 'relative',
             border: `1.5px solid ${C.quiet}`,

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { Icon } from '@/components/icons/Icon';
 import { KindBadge, PhotoFill, VideoPoster } from '@/components/feed/Media';
 import { PostCard } from '@/components/feed/PostCard';
@@ -22,6 +22,8 @@ import {
   usernameOf,
 } from '@/lib/format';
 import { Hover } from '@/lib/hover';
+import { armMedia, rise } from '@/lib/motion';
+import { Tabs } from '@/components/primitives/Tabs';
 import {
   clubById,
   flat,
@@ -73,6 +75,16 @@ export function ProfileScreen() {
   const name = club?.name || person?.name || '';
   const tab = ui.profileTab;
   const phone = vw < 560;
+
+  /* a change of tab settles the new list up into place, the way a change of
+     screen does, instead of swapping it under the bar in one frame */
+  const tabBody = useRef<HTMLDivElement>(null);
+  const shownTab = useRef(tab);
+  useLayoutEffect(() => {
+    if (shownTab.current === tab) return;
+    shownTab.current = tab;
+    rise(tabBody.current, { y: 8, ms: 280 });
+  }, [tab]);
 
   if (!club && !person) {
     return <EmptyCard title="not found" note="that club or member no longer exists." />;
@@ -463,32 +475,14 @@ export function ProfileScreen() {
         )}
       </div>
 
-      <div style={{ display: 'flex', borderBottom: `1px solid ${C.hairline}` }}>
-        {TABS.map((t) => {
-          const on = tab === t.key;
-          return (
-            <button
-              key={t.key}
-              type="button"
-              onClick={() => actions.setUi({ profileTab: t.key })}
-              style={{
-                flex: 1,
-                background: 'none',
-                border: 'none',
-                borderBottom: `3px solid ${on ? C.ink : 'rgba(173,173,173,.35)'}`,
-                color: on ? C.ink : C.quietText,
-                fontSize: 15,
-                fontWeight: 800,
-                padding: '12px 0 14px',
-                cursor: 'pointer',
-                transition: T,
-              }}
-            >
-              {t.label}
-            </button>
-          );
-        })}
-      </div>
+      <Tabs
+        tabs={TABS}
+        value={tab}
+        onChange={(profileTab) => actions.setUi({ profileTab })}
+        style={{ borderBottom: `1px solid ${C.hairline}` }}
+      />
+
+      <div ref={tabBody}>
 
       {showReplies && (
         <div>
@@ -619,6 +613,7 @@ export function ProfileScreen() {
           <div style={{ padding: '26px 22px 60px' }} />
         </div>
       )}
+      </div>
     </div>
   );
 }
@@ -1214,7 +1209,11 @@ function Tile({ it, onOpen }: { it: PostItem; onOpen: () => void }) {
   const label = it.kind === 'file' ? it.fileName : it.caption;
   return (
     <Hover
-      onClick={onOpen}
+      data-media={it.id}
+      onClick={(e: React.MouseEvent) => {
+        armMedia(it.id, e.currentTarget as HTMLElement);
+        onOpen();
+      }}
       title={label}
       style={{
         position: 'relative',

@@ -134,8 +134,6 @@ export interface Post {
   /** for a boost made as a club: which club, by whom */
   boostedAs?: Record<ID, ID>;
   comments: Comment[];
-  /** the paper plane is still diving into the club avatar */
-  landing?: boolean;
 }
 
 export interface MessageMedia {

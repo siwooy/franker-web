@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { Icon, type IconName } from '@/components/icons/Icon';
 import { Avatar } from '@/components/primitives/Avatar';
 import { Btn, EmptyCard, Field, TextButton } from '@/components/primitives/Controls';
@@ -9,6 +9,7 @@ import type { Data, Message, Thread } from '@/data/types';
 import { pickFiles, putFile, useFileUrl } from '@/lib/files';
 import { plural, since, url } from '@/lib/format';
 import { Hover } from '@/lib/hover';
+import { arm, play, useArrival } from '@/lib/motion';
 import {
   clubById,
   isUnread,
@@ -40,10 +41,29 @@ export function MessagesScreen({ phone }: { phone: boolean }) {
   const showList = phone ? !active : true;
   const showBlank = !phone && !active;
 
+  /* Opening a chat on a phone is a step in, closing it a step back out, and
+     each slides from the side it came from. On a desktop both panes are
+     already on screen, so the conversation just settles into place. */
+  const listRef = useRef<HTMLDivElement>(null);
+  const paneRef = useRef<HTMLDivElement>(null);
+  const was = useRef(active?.id);
+  useLayoutEffect(() => {
+    const before = was.current;
+    was.current = active?.id;
+    if (before === active?.id) return;
+    if (!phone) {
+      play(paneRef.current, [{ opacity: 0 }, { opacity: 1 }], 220);
+      return;
+    }
+    if (active) play(paneRef.current, [{ opacity: 0, translate: '28px 0' }, { opacity: 1, translate: '0 0' }]);
+    else play(listRef.current, [{ opacity: 0, translate: '-28px 0' }, { opacity: 1, translate: '0 0' }]);
+  }, [active?.id, phone]);
+
   return (
     <div style={{ display: 'flex', alignItems: 'stretch', minHeight: 0, flex: 1 }}>
       {showList && (
         <div
+          ref={listRef}
           style={{
             width: phone ? '100%' : '30%',
             flex: 'none',
@@ -112,16 +132,23 @@ export function MessagesScreen({ phone }: { phone: boolean }) {
       )}
 
       {active && (
-        <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
+        <div ref={paneRef} style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
           <ThreadHeader thread={active} phone={phone} />
 
+          {/* Column-reverse, newest first in the DOM: the browser keeps a
+              reversed scroller pinned to its end, so a chat opens at the
+              latest message and stays there as new ones push the older ones
+              up — no scroll bookkeeping, no jump when a bubble grows in. It
+              is keyed by thread so each chat starts at its own bottom. */}
           <div
+            key={active.id}
             style={{
               flex: 1,
               overflowY: 'auto',
+              overscrollBehavior: 'contain',
               padding: '20px 22px 8px',
               display: 'flex',
-              flexDirection: 'column',
+              flexDirection: 'column-reverse',
               gap: 2,
             }}
           >
@@ -130,9 +157,11 @@ export function MessagesScreen({ phone }: { phone: boolean }) {
                 no messages yet
               </div>
             )}
-            {active.msgs.map((m, i) => (
-              <Bubble key={m.id} m={m} prev={active.msgs[i - 1]} multi={multi} />
-            ))}
+            {active.msgs
+              .map((m, i) => (
+                <Bubble key={m.id} m={m} prev={active.msgs[i - 1]} multi={multi} threadId={active.id} />
+              ))
+              .reverse()}
           </div>
 
           <ThreadComposer thread={active} />
@@ -622,8 +651,19 @@ function ThreadHeader({ thread: t, phone }: { thread: Thread; phone: boolean }) 
   );
 }
 
-function Bubble({ m, prev, multi }: { m: Message; prev?: Message; multi: boolean }) {
+function Bubble({ m, prev, multi, threadId }: { m: Message; prev?: Message; multi: boolean; threadId: string }) {
   const { data, actions } = useFranker();
+  const rowRef = useRef<HTMLDivElement>(null);
+  const textRef = useRef<HTMLDivElement>(null);
+  const bubbleRef = useRef<HTMLDivElement>(null);
+  /* what you sent leaves the box you typed it in and becomes a bubble on the
+     way: it is the bubble that flies, so light words never cross the thread
+     without the ink behind them */
+  useArrival(m.id, rowRef, {
+    kind: `msg:${threadId}`,
+    text: () => (textRef.current ? bubbleRef.current : null),
+    type: () => textRef.current,
+  });
   const mine = m.personId === data.meId;
   const who = personById(data, m.personId);
   const shared = m.sharePostId ? data.posts.find((p) => p.id === m.sharePostId) : null;
@@ -651,6 +691,7 @@ function Bubble({ m, prev, multi }: { m: Message; prev?: Message; multi: boolean
 
   return (
     <div
+      ref={rowRef}
       style={{
         display: 'flex',
         alignItems: 'flex-end',
@@ -701,6 +742,7 @@ function Bubble({ m, prev, multi }: { m: Message; prev?: Message; multi: boolean
             ink and a backdrop blur, which is the one effect the design reserves
             for the sticky header. Solid ink and tint2, like everything else. */}
         <div
+          ref={bubbleRef}
           style={{
             minWidth: 0,
             background: mine ? C.ink : C.tint2,
@@ -763,7 +805,7 @@ function Bubble({ m, prev, multi }: { m: Message; prev?: Message; multi: boolean
           )}
 
           {!!m.text && (
-            <div style={{ fontSize: 15, lineHeight: 1.45, textWrap: 'pretty' }}>
+            <div ref={textRef} style={{ fontSize: 15, lineHeight: 1.45, textWrap: 'pretty' }}>
               <RichText text={m.text} />
             </div>
           )}
@@ -851,6 +893,10 @@ function ThreadComposer({ thread }: { thread: Thread }) {
   const live = !!(ui.msgDraft.trim() || ui.msgStaged.length);
   const full = threadName(data, thread);
   const name = thread.kind === 'dm' ? full.split(' ')[0] : full;
+  const send = () => {
+    arm(`msg:${thread.id}`, msgBox.current);
+    actions.sendMsg();
+  };
 
   const attach = async (accept: string) => {
     const [file] = await pickFiles(accept);
@@ -1011,7 +1057,7 @@ function ThreadComposer({ thread }: { thread: Thread }) {
           onBlur={mentions.close}
           onKeyDown={(e) => {
             if (mentions.onKeyDown(e)) return;
-            if (e.key === 'Enter') actions.sendMsg();
+            if (e.key === 'Enter') send();
           }}
           placeholder={`message ${name}`}
           style={{
@@ -1029,7 +1075,7 @@ function ThreadComposer({ thread }: { thread: Thread }) {
 
         <button
           type="button"
-          onClick={actions.sendMsg}
+          onClick={send}
           aria-label="send"
           style={{
             flex: 'none',

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { Dropdown } from '@/components/primitives/Dropdown';
 import { useMentions } from '@/components/primitives/MentionBox';
 import { Icon, type IconName } from '@/components/icons/Icon';
@@ -9,6 +9,7 @@ import { pickFiles, putFile } from '@/lib/files';
 import { bytes, fileKind, logStamp, names, safeHref, uid } from '@/lib/format';
 import { Hover } from '@/lib/hover';
 import { isMemberOf } from '@/lib/derive';
+import { arm, usePresence } from '@/lib/motion';
 import { clubMembers, me, personById, useFranker } from '@/state/store';
 import { C, EASE, T } from '@/styles/theme';
 import { PhotoFill, VideoPoster } from './Media';
@@ -19,12 +20,6 @@ const MORE_ITEMS: { kind: 'sketch' | 'link' | 'poll'; label: string; icon: IconN
   { kind: 'link', label: 'link', icon: 'link', radius: '9px 11px 8px 10px' },
   { kind: 'poll', label: 'poll', icon: 'lines', radius: '11px 9px 8px 10px' },
 ];
-
-/** the pen stroke the button window pans along while a post takes off */
-const PEN_STROKE =
-  'M4 12.4 C11 3.1, 21.5 1.5, 29 11.6 C36.5 21.4, 46.5 22.7, 54.5 12.2 C62 4.4, 71 2.1, 81 12.7 C89.5 20.2, 98.5 21.5, 107.5 11.7 C116 6, 125 3.8, 136 12.5 C145 18.3, 154.5 19.6, 165.5 11.8 C175 7.8, 185.5 5.8, 196.5 12.6 C206 16.3, 217 17.2, 228.5 11.7 C239.5 9.3, 250.5 7.8, 263 12.4 C275 14.7, 287.5 15.5, 299.5 11.8 C312.5 10.6, 327 13.1, 341 11.5 C355 12.9, 370.5 11.2, 396 12.1';
-
-const MASK = 'linear-gradient(90deg, rgba(0,0,0,0) 0, #000 9px, #000 calc(100% - 9px), rgba(0,0,0,0) 100%)';
 
 export function Composer() {
   const { data, ui, actions, composerRef, vw, mode } = useFranker();
@@ -41,11 +36,14 @@ export function Composer() {
      feed rebuilt per character. */
   const [draft, setDraft] = useState('');
   const mentions = useMentions(composerRef, draft, setDraft);
+  const sketch = usePresence(ui.sketchOpen, 240);
   /* `posting` flips exactly when a post is accepted, so it is the signal to
      clear. Clearing on click instead would lose the text when publish is
      refused, or empty the box while the "who are you?" sheet is still up
-     holding the queued post. */
-  useEffect(() => {
+     holding the queued post. A layout effect, so the box is empty in the same
+     frame the post appears — the words are in flight to it by then, and for
+     one frame they would be in two places. */
+  useLayoutEffect(() => {
     if (ui.posting) setDraft('');
   }, [ui.posting]);
 
@@ -499,7 +497,11 @@ export function Composer() {
             )}
             <button
               type="button"
-              onClick={() => actions.publish(draft)}
+              onClick={() => {
+                /* where the words are now, before the post takes them */
+                arm('post', composerRef.current);
+                actions.publish(draft);
+              }}
               disabled={!can || ui.posting}
               style={{
                 position: 'relative',
@@ -514,20 +516,21 @@ export function Composer() {
                 borderRadius: '15px 11px 13px 12px',
                 cursor: 'pointer',
                 minWidth: 96,
-                height: 43,
+                height: 44,
                 display: 'grid',
                 placeItems: 'center',
                 transition: T,
               }}
             >
-              {ui.posting ? <PostFlight /> : <span>post</span>}
+              post
             </button>
           </div>
         </div>
       </div>
 
-      {ui.sketchOpen && (
+      {sketch.mounted && (
         <SketchPad
+          leaving={sketch.leaving}
           onCancel={() => actions.setUi({ sketchOpen: false })}
           onSave={(fileId) =>
             actions.addAttachment({
@@ -793,75 +796,6 @@ const HINTS: Record<ItemKind, string> = {
   link: 'paste the url',
   poll: 'two options to start',
 };
-
-/** the button window pans along a decaying sine wave, then a plane climbs out */
-function PostFlight() {
-  return (
-    <>
-      <span
-        style={{
-          position: 'relative',
-          display: 'block',
-          width: 72,
-          height: 22,
-          overflow: 'hidden',
-          WebkitMaskImage: MASK,
-          maskImage: MASK,
-        }}
-      >
-        <svg
-          viewBox="0 0 400 24"
-          width={400}
-          height={22}
-          style={{
-            position: 'absolute',
-            left: 0,
-            top: 0,
-            animation:
-              'frankerPan 1.45s linear both, frankerScribbleOut .3s cubic-bezier(.4,0,.3,1) 2.15s forwards',
-          }}
-        >
-          <path
-            pathLength={100}
-            d={PEN_STROKE}
-            fill="none"
-            stroke={C.page}
-            strokeWidth={3.2}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            vectorEffect="non-scaling-stroke"
-            style={{ strokeDasharray: 100, animation: 'frankerPenDraw 1.45s linear both' }}
-          />
-        </svg>
-        <span
-          style={{
-            position: 'absolute',
-            inset: 0,
-            display: 'grid',
-            placeItems: 'center',
-            fontSize: 14,
-            fontWeight: 800,
-            color: C.page,
-            animation: 'frankerPosted .34s cubic-bezier(.4,0,.3,1) 2.35s both',
-          }}
-        >
-          posted
-        </span>
-      </span>
-      <span
-        style={{
-          position: 'absolute',
-          left: 'calc(50% + 18px)',
-          top: 8,
-          display: 'block',
-          animation: 'frankerFly .9s linear 1.42s both',
-        }}
-      >
-        <Icon name="plane" size={27} stroke={1.75} color={C.page} />
-      </span>
-    </>
-  );
-}
 
 /**
  * The composer's three menus. They were absolutely positioned inside the

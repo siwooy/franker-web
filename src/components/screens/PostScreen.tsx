@@ -5,9 +5,11 @@ import { Icon } from '@/components/icons/Icon';
 import { PostCard } from '@/components/feed/PostCard';
 import { Avatar } from '@/components/primitives/Avatar';
 import { EmptyCard } from '@/components/primitives/Controls';
+import { Count } from '@/components/primitives/Count';
 import { isAdminOf } from '@/lib/derive';
 import { since } from '@/lib/format';
 import { Hover } from '@/lib/hover';
+import { closeSlot, pop, useArrival } from '@/lib/motion';
 import { commentLink } from '@/lib/route';
 import { clubById, personById, useFranker } from '@/state/store';
 import type { Comment, Post } from '@/data/types';
@@ -90,6 +92,10 @@ function Said({ post, comment: k, inset }: { post: Post; comment: Comment; inset
   const boosted = !!my && k.boosts.includes(my);
   const answering = ui.replyTo === k.id;
   const menuBtn = useRef<HTMLElement>(null);
+  const rowRef = useRef<HTMLElement>(null);
+  const textRef = useRef<HTMLDivElement>(null);
+  /* your reply flies in from the reply box; anybody else's opens a slot */
+  useArrival(k.id, rowRef, { kind: `comment:${post.id}`, text: () => textRef.current });
 
   /* your own, or a club's whose page this is and which you run */
   const mine = !!my && k.personId === my;
@@ -111,13 +117,27 @@ function Said({ post, comment: k, inset }: { post: Post; comment: Comment; inset
       },
     },
     ...(canRemove
-      ? [{ label: 'delete comment', run: () => actions.deleteComment(post.id, k.id) }]
+      ? [
+          {
+            label: 'delete comment',
+            run: () => {
+              close();
+              /* a comment at the top of a run takes its replies with it, so
+                 the whole run folds; a reply folds on its own */
+              const row = rowRef.current;
+              closeSlot(inset ? row : (row?.parentElement as HTMLElement | null)).then(() =>
+                actions.deleteComment(post.id, k.id),
+              );
+            },
+          },
+        ]
       : []),
   ];
 
   return (
     <Hover
       as="article"
+      ref={rowRef}
       id={`c${k.id}`}
       style={{
         display: 'grid',
@@ -170,7 +190,7 @@ function Said({ post, comment: k, inset }: { post: Post; comment: Comment; inset
           <span style={{ fontSize: 14, color: C.quietText }}>· {since(k.createdAt)}</span>
         </div>
 
-        <div style={{ fontSize: 16, lineHeight: 1.5, marginTop: 3, textWrap: 'pretty' }}>
+        <div ref={textRef} style={{ fontSize: 16, lineHeight: 1.5, marginTop: 3, textWrap: 'pretty' }}>
           <RichText text={k.text} />
         </div>
 
@@ -178,10 +198,11 @@ function Said({ post, comment: k, inset }: { post: Post; comment: Comment; inset
           <CommentAction
             label={liked ? 'unlike' : 'like'}
             onClick={() => actions.toggleCommentLike(post.id, k.id)}
+            pops={!liked}
             color={liked ? C.ink : C.quiet}
           >
             <Icon name="like" size={16} fill={liked ? C.ink : 'none'} />
-            {k.likes.length || ''}
+            <Count n={k.likes.length} blank />
           </CommentAction>
 
           <CommentAction
@@ -196,10 +217,11 @@ function Said({ post, comment: k, inset }: { post: Post; comment: Comment; inset
           <CommentAction
             label={boosted ? 'undo repost' : 'repost'}
             onClick={() => actions.toggleCommentBoost(post.id, k.id)}
+            pops={!boosted}
             color={boosted ? C.ink : C.quiet}
           >
             <Icon name="boost" size={16} />
-            {k.boosts.length || ''}
+            <Count n={k.boosts.length} blank />
           </CommentAction>
 
           <CommentAction
@@ -265,12 +287,15 @@ function CommentAction({
   color,
   label,
   onClick,
+  pops,
   ref,
 }: {
   children: React.ReactNode;
   color: string;
   label: string;
   onClick: () => void;
+  /** turning this on gets the overshoot a like gets */
+  pops?: boolean;
   ref?: React.Ref<HTMLElement>;
 }) {
   return (
@@ -280,7 +305,10 @@ function CommentAction({
       type="button"
       aria-label={label}
       title={label}
-      onClick={onClick}
+      onClick={(e: MouseEvent) => {
+        if (pops) pop((e.currentTarget as HTMLElement).querySelector('svg'));
+        onClick();
+      }}
       style={{
         display: 'flex',
         alignItems: 'center',

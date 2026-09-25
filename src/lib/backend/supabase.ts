@@ -728,7 +728,6 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
         likes: [],
         boosts: [],
         comments: [],
-        landing: false,
       };
       await write.publish(fresh);
       summary.posts += 1;

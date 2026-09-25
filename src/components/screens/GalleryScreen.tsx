@@ -4,6 +4,7 @@ import { Avatar } from '@/components/primitives/Avatar';
 import { EmptyCard } from '@/components/primitives/Controls';
 import { igSpan } from '@/lib/format';
 import { Hover } from '@/lib/hover';
+import { armMedia } from '@/lib/motion';
 import { clubById, mediaList, useFranker } from '@/state/store';
 import { C, EASE } from '@/styles/theme';
 
@@ -55,7 +56,11 @@ export function MediaGrid() {
         return (
           <Hover
             key={g.itemId}
-            onClick={() => actions.openLightbox(tiles, i)}
+            data-media={g.itemId}
+            onClick={(e: React.MouseEvent) => {
+              armMedia(g.itemId, e.currentTarget as HTMLElement);
+              actions.openLightbox(tiles, i);
+            }}
             title={g.caption}
             style={{
               position: 'relative',
