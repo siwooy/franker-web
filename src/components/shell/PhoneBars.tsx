@@ -54,7 +54,7 @@ export function PhoneTopBar() {
         onClick={() => (ui.screen === 'feed' ? scrollToTop() : actions.go('feed'))}
         style={{ ...TAP, width: 'auto', justifySelf: 'center', padding: '0 10px' }}
       >
-        <Logo height={22} trace />
+        <Logo height={32} trace />
       </button>
       <button type="button" aria-label="post" onClick={actions.goPost} style={TAP}>
         <span
