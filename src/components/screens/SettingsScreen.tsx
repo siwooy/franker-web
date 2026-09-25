@@ -4,6 +4,7 @@ import { Avatar } from '@/components/primitives/Avatar';
 import { Btn, Field, Label, TextButton } from '@/components/primitives/Controls';
 import { backend } from '@/lib/backend';
 import { IMAGE_ACCEPT, pickFiles, putFile, shrinkImage } from '@/lib/files';
+import { EDGE } from '@/lib/images';
 import { USERNAME_RULE, usernameOf } from '@/lib/format';
 import { Hover } from '@/lib/hover';
 import { me as meOf, useFranker } from '@/state/store';
@@ -27,7 +28,7 @@ export function SettingsScreen() {
     if (!file) return;
     actions.requireMe('change your picture', async () => {
       try {
-        const avatarId = await putFile(await shrinkImage(file), 'avatar');
+        const avatarId = await putFile(await shrinkImage(file, EDGE.avatar), 'avatar');
         actions.saveProfile({ avatarId });
       } catch (err) {
         actions.flash(err instanceof Error ? err.message.toLowerCase() : "that picture didn't upload");

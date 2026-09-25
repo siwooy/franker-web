@@ -463,6 +463,9 @@ let scroller: HTMLElement | null = null;
 export function setScroller(el: HTMLElement | null) {
   scroller = el;
 }
+export function getScroller(): HTMLElement | null {
+  return scroller;
+}
 /** tapping the tab you are already on takes you back to the top of it */
 export function scrollToTop() {
   scroller?.scrollTo({ top: 0, behavior: REDUCED_MOTION ? 'auto' : 'smooth' });

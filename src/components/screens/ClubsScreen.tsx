@@ -5,6 +5,7 @@ import { Btn, EmptyCard, Field, FormCard, Label, TextButton } from '@/components
 import { JoinButton } from '@/components/primitives/JoinButton';
 import type { Club } from '@/data/types';
 import { IMAGE_ACCEPT, pickFiles, putFile, shrinkImage } from '@/lib/files';
+import { EDGE } from '@/lib/images';
 import { plural, rad, since } from '@/lib/format';
 import { Hover } from '@/lib/hover';
 import { flat, useFranker } from '@/state/store';
@@ -69,7 +70,7 @@ function NewClubForm({ onDone }: { onDone: () => void }) {
 
   const pickAvatar = async () => {
     const [file] = await pickFiles(IMAGE_ACCEPT);
-    if (file) setAvatarId(await putFile(await shrinkImage(file), 'avatar'));
+    if (file) setAvatarId(await putFile(await shrinkImage(file, EDGE.avatar), 'avatar'));
   };
 
   const create = () => {

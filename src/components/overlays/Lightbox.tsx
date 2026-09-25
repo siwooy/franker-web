@@ -6,6 +6,7 @@ import { Avatar } from '@/components/primitives/Avatar';
 import { Count } from '@/components/primitives/Count';
 import { names, since } from '@/lib/format';
 import { Hover } from '@/lib/hover';
+import { EDGE, picture, warmFull } from '@/lib/images';
 import { CURVE, REDUCED_MOTION, findMedia, play, pop, takeMedia, type MediaOrigin } from '@/lib/motion';
 import { clubById, mediaList, personById, useFranker } from '@/state/store';
 import { C, EASE } from '@/styles/theme';
@@ -186,6 +187,20 @@ export function Lightbox() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, at, item?.itemId]);
 
+  /* the pictures either side are fetched and decoded while this one is looked
+     at, so a swipe lands on a picture that is already there */
+  useEffect(() => {
+    if (!open || count < 2) return;
+    for (const d of [1, -1]) {
+      const next = source[(((at + d) % count) + count) % count];
+      if (next?.kind !== 'photo' || !next.fileId) continue;
+      picture(next.fileId, EDGE.feed).catch(() => undefined);
+      warmFull(next.fileId);
+    }
+    // the list is read through at and count
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, at, count]);
+
   if (!open || !item) return null;
 
   const post = data.posts.find((p) => p.id === item.postId);
@@ -321,7 +336,7 @@ export function Lightbox() {
         }}
       >
         {item.kind === 'photo' ? (
-          <PhotoFill fileId={item.fileId} label={item.caption} fit="contain" />
+          <PhotoFill fileId={item.fileId} label={item.caption} fit="contain" size="full" />
         ) : (
           <div style={{ position: 'absolute', inset: phone ? 0 : 40, display: 'grid', placeItems: 'center' }}>
             <VideoStage fileId={item.fileId} label={item.caption} large />

@@ -1,7 +1,8 @@
 import { EMPTY_DATA, LOCAL_ME, type ID } from '@/data/types';
-import { blobUrl, blobUrlSync, clearBlobs, deleteBlob, getBlob, putBlob, saveBlobAs } from '../blobstore';
-import { handleOf, joinedStamp } from '../format';
+import { blobUrl, blobUrlSync, clearBlobs, deleteBlob, getBlob, putBlob, putBlobAs, saveBlobAs } from '../blobstore';
+import { handleOf, joinedStamp, uid } from '../format';
 import { clearData, exportData, hasLocalData, loadData, saveData } from '../storage';
+import { thumbOf } from '../variants';
 import { NO_WRITES, type Backend, type FileStore } from './types';
 
 /**
@@ -12,9 +13,19 @@ import { NO_WRITES, type Backend, type FileStore } from './types';
 export function createLocalBackend(): Backend {
   const files: FileStore = {
     put: (blob) => putBlob(blob),
+    putPicture: async (full, thumb) => {
+      if (!thumb) return putBlob(full);
+      const stem = uid();
+      await putBlobAs(`${stem}_thumb`, thumb);
+      return putBlobAs(`${stem}_t`, full);
+    },
     url: (id) => blobUrl(id),
     urlSync: (id) => blobUrlSync(id),
-    remove: (id) => deleteBlob(id),
+    remove: async (id) => {
+      const thumb = thumbOf(id);
+      if (thumb) await deleteBlob(thumb);
+      await deleteBlob(id);
+    },
     blob: (id) => getBlob(id),
     download: async (id, name) => {
       const blob = await getBlob(id);

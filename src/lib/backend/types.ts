@@ -36,6 +36,8 @@ export interface SignUpInput {
 export interface FileStore {
   /** store bytes, hand back the id that goes into app state */
   put(blob: Blob, purpose: FilePurpose): Promise<ID>;
+  /** a photo and its feed-sized copy, stored side by side (see lib/variants) */
+  putPicture(full: Blob, thumb: Blob | null, purpose: FilePurpose): Promise<ID>;
   /** a url the browser can render; null when the file is gone */
   url(id: ID): Promise<string | null>;
   /** the url if it is already known, without waiting */
