@@ -325,6 +325,7 @@ function Franker() {
   useBackClose(ui.setupOpen, actions.closeSetup, 'setup');
 
   const phone = vw < 720;
+  const inChat = phone && screen === 'messages' && !!ui.openThread;
   /* While booting, messages should lay out like messages — the skeleton draws
      both of its panes. `locked` is true during boot on every personal screen,
      because there is no meId yet, so the width rules ask this instead. */
@@ -428,7 +429,7 @@ function Franker() {
               overflowX: 'hidden',
               paddingTop: phone ? headH : 0,
               /* the tab bar, and the home indicator under it on a phone that has one */
-              paddingBottom: phone ? 'calc(58px + env(safe-area-inset-bottom, 0px))' : 0,
+              paddingBottom: phone && !inChat ? 'calc(58px + env(safe-area-inset-bottom, 0px))' : 0,
             }}
           >
             <div
@@ -478,7 +479,8 @@ function Franker() {
       <Lightbox />
       <Toast />
       {setup.mounted && <SetupScreen leaving={setup.leaving} />}
-      {phone && <PhoneTabBar />}
+      {/* a chat on a phone is the whole screen: no tab bar under the box you type in */}
+      {phone && !inChat && <PhoneTabBar />}
     </div>
   );
 }
