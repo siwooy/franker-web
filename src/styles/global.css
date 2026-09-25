@@ -230,6 +230,14 @@ svg {
   }
 }
 
+/* a strip of photos scrolls sideways under a finger; a scrollbar under it is noise */
+.franker-strip {
+  scrollbar-width: none;
+}
+.franker-strip::-webkit-scrollbar {
+  display: none;
+}
+
 /* A phone paints a grey box over whatever you tap. Every button in franker
    answers a press itself now (lib/motion), so the box is a second, cruder
    answer on top of it. */

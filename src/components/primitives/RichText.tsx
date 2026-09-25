@@ -1,50 +1,75 @@
-import type { CSSProperties } from 'react';
+import type { CSSProperties, MouseEvent } from 'react';
+import { splitLinks, shortLink } from '@/lib/links';
 import { splitMentions } from '@/lib/mentions';
 import { Hover } from '@/lib/hover';
 import { useFranker } from '@/state/store';
 import { C, EASE } from '@/styles/theme';
 
 /**
- * Written text, with @mentions as doors.
+ * Written text, with @mentions and links as doors.
  *
  * Everything else about the run is left alone — the same `pre-wrap`, the same
- * size, the same colour — because a mention should read as part of the
- * sentence and not as a widget dropped into it. It is bold and it is a link,
- * which is the whole treatment.
+ * size, the same colour — because a mention or a link should read as part of
+ * the sentence and not as a widget dropped into it. A mention is bold; a link
+ * is bold and underlined, shortened to its site and path, and opens in a new
+ * tab. Links are found first, so an @ inside one (medium.com/@someone) stays
+ * part of the link.
  */
 export function RichText({ text, style }: { text: string; style?: CSSProperties }) {
   const { data, actions } = useFranker();
-  const parts = splitMentions(data, text);
 
   return (
     <span style={style}>
-      {parts.map((part, i) =>
-        part.personId || part.clubId ? (
-          <Hover
-            key={i}
-            as="button"
-            type="button"
-            onClick={(e: React.MouseEvent) => {
-              e.stopPropagation();
-              actions.openProfile((part.personId || part.clubId)!, !part.personId);
-            }}
+      {splitLinks(text).map((run, r) =>
+        run.href ? (
+          <a
+            key={`l${r}`}
+            href={run.href}
+            target="_blank"
+            rel="noopener noreferrer nofollow"
+            title={run.href}
+            onClick={(e: MouseEvent) => e.stopPropagation()}
             style={{
-              border: 'none',
-              background: 'none',
-              padding: 0,
-              margin: 0,
-              font: 'inherit',
-              fontWeight: 800,
-              color: C.ink,
-              cursor: 'pointer',
-              transition: `color .35s ${EASE.scribble}`,
+              color: 'inherit',
+              fontWeight: 700,
+              textDecoration: 'underline',
+              textDecorationThickness: '1.5px',
+              textUnderlineOffset: '2px',
+              wordBreak: 'break-word',
             }}
-            hoverStyle={{ color: C.soft }}
           >
-            {part.text}
-          </Hover>
+            {shortLink(run.href)}
+          </a>
         ) : (
-          <span key={i}>{part.text}</span>
+          splitMentions(data, run.text).map((part, i) =>
+            part.personId || part.clubId ? (
+              <Hover
+                key={`${r}-${i}`}
+                as="button"
+                type="button"
+                onClick={(e: MouseEvent) => {
+                  e.stopPropagation();
+                  actions.openProfile((part.personId || part.clubId)!, !part.personId);
+                }}
+                style={{
+                  border: 'none',
+                  background: 'none',
+                  padding: 0,
+                  margin: 0,
+                  font: 'inherit',
+                  fontWeight: 800,
+                  color: C.ink,
+                  cursor: 'pointer',
+                  transition: `color .35s ${EASE.scribble}`,
+                }}
+                hoverStyle={{ color: C.soft }}
+              >
+                {part.text}
+              </Hover>
+            ) : (
+              <span key={`${r}-${i}`}>{part.text}</span>
+            ),
+          )
         ),
       )}
     </span>
