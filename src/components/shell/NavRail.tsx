@@ -71,9 +71,9 @@ export function NavRail({ compact, gap }: NavRailProps) {
         {/* the strokes themselves rather than a picture of them, written in
             as the page arrives */}
         {compact ? (
-          <Logo mark height={40} trace style={{ margin: '2px auto' }} />
+          <Logo mark height={44} trace />
         ) : (
-          <Logo height={40} trace style={{ display: label }} />
+          <Logo height={42} trace style={{ display: label }} />
         )}
       </a>
 

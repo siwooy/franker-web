@@ -221,10 +221,11 @@ function Franker() {
   }, [phoneNow]);
 
   /* ---------- pull to refresh ----------
-     Pull the top of a list down and the wordmark writes itself into the gap,
-     stroke by stroke, as far as you have pulled. Let go past the line and the
-     list holds open while the server is asked again, the word writing and
-     rubbing itself out on a loop; then it all springs shut. */
+     Pull the top of a list down and the whole screen comes with you, header
+     and all; in the space that opens above it the logo — the real one — is
+     written in, stroke by stroke, as far as you have pulled. Let go past the
+     line and it holds open while the server is asked again, the logo writing
+     and rubbing itself out on a loop; then it all springs shut. */
   const pullRef = useRef<HTMLDivElement>(null);
   const pullBox = useRef<HTMLDivElement>(null);
   const pullMark = useRef<SVGSVGElement | null>(null);
@@ -241,7 +242,14 @@ function Franker() {
     const sp = new Springs({ p: 0 }, ({ p }) => {
       const wrap = pullRef.current;
       const box = pullBox.current;
-      if (wrap) wrap.style.transform = p > 0.5 ? `translate3d(0, ${p}px, 0)` : '';
+      const head = headRef.current;
+      /* the whole screen comes down, header and all, and the space opens above it */
+      const shift = p > 0.5 ? `translate3d(0, ${p}px, 0)` : '';
+      if (wrap) wrap.style.transform = shift;
+      if (head) {
+        head.style.transition = 'none';
+        head.style.transform = shift;
+      }
       if (box) {
         box.style.opacity = String(Math.min(1, p / 36));
         box.style.transform = `translate3d(0, ${p / 2 - 30}px, 0)`;
@@ -400,14 +408,14 @@ function Franker() {
             <ScreenHeader />
           </div>
 
-          {/* where the pull draws the wordmark, under the header and over the gap it opens */}
+          {/* where the pull writes the logo: the space that opens above the header */}
           {phone && (
             <div
               ref={pullBox}
               aria-hidden="true"
               style={{
                 position: 'absolute',
-                top: headH,
+                top: 0,
                 left: 0,
                 right: 0,
                 height: 60,
@@ -418,7 +426,7 @@ function Franker() {
                 zIndex: 1,
               }}
             >
-              <Logo height={20} svgRef={(el) => (pullMark.current = el)} />
+              <Logo height={26} svgRef={(el) => (pullMark.current = el)} />
             </div>
           )}
 
