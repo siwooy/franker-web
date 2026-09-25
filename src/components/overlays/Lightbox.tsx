@@ -8,8 +8,8 @@ import type { MediaRef } from '@/data/types';
 import { names, since } from '@/lib/format';
 import { Hover } from '@/lib/hover';
 import { EDGE, picture, warmFull } from '@/lib/images';
-import { CURVE, REDUCED_MOTION, findMedia, hideMedia, pop, takeMedia, type MediaOrigin } from '@/lib/motion';
-import { SPRINGS, Springs, type SpringConfig } from '@/lib/spring';
+import { CURVE, REDUCED_MOTION, bounceMedia, findMedia, hideMedia, pop, takeMedia, type MediaOrigin } from '@/lib/motion';
+import { SPRINGS, Springs, springPath, type SpringConfig } from '@/lib/spring';
 import { clubById, mediaList, personById, useFranker } from '@/state/store';
 import { C, EASE } from '@/styles/theme';
 
@@ -92,8 +92,9 @@ type Gesture = {
 /**
  * A picture, at the size of the screen — built the way Threads builds it.
  *
- * It grows out of the thumbnail you tapped on a spring, overshooting a
- * hair at full size, and goes home the same way. Everything under a finger
+ * It grows out of the thumbnail you tapped, straight to full size with no
+ * overshoot, and flies home the same way — where the thumbnail catches it,
+ * squashing and rebounding, outline and all. Everything under a finger
  * follows the finger and is thrown with the speed it was let go at:
  *
  *  - drag down (or anywhere) and the picture comes with you, shrinking and
@@ -245,20 +246,29 @@ export function Lightbox() {
     setBare(true);
     window.clearTimeout(tapTimer.current);
     const home = item.kind === 'photo' ? findMedia(item.itemId) : null;
-    const finish = () => {
+    const finish = (landing?: string) => () => {
       closing.current = false;
       /* unmounted in this same frame, so the thumbnail is never two places */
       flushSync(() => actions.closeLightbox());
       showThumb();
+      /* The picture flies home straight and the thumbnail takes the landing:
+         the whole box, outline and all, squashes under it and rebounds. A
+         bounce played on the flying copy alone left the empty frame sitting
+         still behind it. A harder throw lands harder. */
+      if (landing) {
+        const speed = Math.hypot(vel?.x || 0, vel?.y || 0);
+        const hit = 1 + Math.min(1, speed / 2500) * 1.2;
+        bounceMedia(landing, springPath(1, 1, -hit, SPRINGS.land));
+      }
     };
     if (home) {
       const g = cropFor(root.getBoundingClientRect(), home);
       crop.current = g;
       hideThumb(item.itemId);
-      go({ px: 0, x: g.x, y: g.y, s: g.s, c: 1, o: 1, shade: 0 }, SPRINGS.close, vel, finish);
+      go({ px: 0, x: g.x, y: g.y, s: g.s, c: 1, o: 1, shade: 0 }, SPRINGS.close, vel, finish(item.itemId));
     } else {
       showThumb();
-      go({ px: 0, s: 0.86, o: 0, shade: 0 }, SPRINGS.close, vel, finish);
+      go({ px: 0, s: 0.86, o: 0, shade: 0 }, SPRINGS.close, vel, finish());
     }
   };
   const closeNow = useRef(close);

@@ -26,8 +26,10 @@ export type SpringConfig = { response: number; damping: number };
 export const SPRINGS = {
   /** opening out of a thumbnail: fast and dead straight — no overshoot at full size */
   open: { response: 0.24, damping: 1 },
-  /** back into a thumbnail: thrown home, landing with a bounce */
-  close: { response: 0.3, damping: 0.66 },
+  /** back into a thumbnail: straight home — the landing bounce is the thumbnail's own (`land`) */
+  close: { response: 0.24, damping: 1 },
+  /** the thumbnail, frame and all, taking the picture back: a squash and a rebound */
+  land: { response: 0.34, damping: 0.42 },
   /** settling back after a drag that was not far enough */
   settle: { response: 0.24, damping: 0.82 },
   /** zoom, pan and the snap back inside the edges */
@@ -144,4 +146,29 @@ export class Springs<K extends string> {
     done?.();
     if (!this.moving.size) this.idle?.();
   };
+}
+
+/**
+ * A spring's path, sampled once a frame, for handing to the compositor as
+ * keyframes: from `from` to `to`, starting at `velocity` (units per second).
+ * For a bounce nothing will interrupt, this is cheaper than a spring run by
+ * hand every frame — it plays off the main thread like any other animation.
+ */
+export function springPath(from: number, to: number, velocity: number, cfg: SpringConfig, eps = 0.001): number[] {
+  const k = (2 * Math.PI / cfg.response) ** 2;
+  const c = (4 * Math.PI * cfg.damping) / cfg.response;
+  const out = [from];
+  let x = from;
+  let v = velocity;
+  const h = 1 / 240;
+  for (let frame = 0; frame < 180; frame++) {
+    for (let i = 0; i < 4; i++) {
+      v += (-k * (x - to) - c * v) * h;
+      x += v * h;
+    }
+    out.push(x);
+    if (Math.abs(x - to) < eps && Math.abs(v) < eps * 10) break;
+  }
+  out[out.length - 1] = to;
+  return out;
 }
