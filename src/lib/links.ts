@@ -69,6 +69,21 @@ export function hostOf(href: string): string {
   }
 }
 
+/* ---------------- links into franker itself ---------------- */
+
+const HOME = new Set(['franker.club', 'www.franker.club', 'franker.pages.dev']);
+
+/** the path of a link that points into franker, or null for anywhere else */
+export function homePath(href: string): string | null {
+  try {
+    const u = new URL(href);
+    const here = typeof location !== 'undefined' ? location.host : '';
+    return HOME.has(u.host) || u.host === here ? u.pathname : null;
+  } catch {
+    return null;
+  }
+}
+
 /* ---------------- the things a link can be played as ---------------- */
 
 export type Embed =

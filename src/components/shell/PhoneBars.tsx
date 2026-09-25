@@ -78,6 +78,7 @@ export function PhoneTopBar({ logoRef }: { logoRef?: (el: SVGSVGElement | null) 
 /** phone only: the fixed five-target tab bar */
 export function PhoneTabBar() {
   const { data, ui, actions } = useFranker();
+  const me = meOf(data);
   const active = activeNavKey(ui.screen);
   const unread = unreadTotal(data);
   const todos = openTodoCount(data);
@@ -142,7 +143,19 @@ export function PhoneTabBar() {
                 transition: `background .35s ${EASE.scribble}`,
               }}
             >
-              <Icon name={item.icon} size={24} stroke={on ? 2.4 : 2} />
+              {item.key === 'you' && me ? (
+                /* your own face; outlined in ink while it is where you are */
+                <Avatar
+                  name={me.name}
+                  fileId={me.avatarId}
+                  size={28}
+                  radius="10px 8px 11px 9px"
+                  bg={C.ink}
+                  border={on ? `2px solid ${C.ink}` : `2px solid transparent`}
+                />
+              ) : (
+                <Icon name={item.icon} size={24} stroke={on ? 2.4 : 2} />
+              )}
               {dot && (
                 <span
                   style={{
