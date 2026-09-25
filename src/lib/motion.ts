@@ -403,22 +403,6 @@ export function findMedia(id: string): MediaOrigin | null {
 }
 
 /**
- * The thumbnail for `id` catching the picture that has just flown back into
- * it: the whole box — its outline, its corners and the picture in it — gives
- * under the landing and rebounds, as one object. `path` is the scale to play,
- * sampled a frame apart (lib/spring `springPath`).
- */
-export function bounceMedia(id: string, path: number[]): void {
-  if (REDUCED_MOTION || path.length < 2) return;
-  for (const el of document.querySelectorAll<HTMLElement>(`[data-media="${CSS.escape(id)}"]`)) {
-    el.animate(
-      path.map((scale) => ({ scale })),
-      { duration: (path.length - 1) * (1000 / 60), easing: 'linear' },
-    );
-  }
-}
-
-/**
  * Take the thumbnails for `id` off the page while the full picture is out of
  * them — it bounces a little past the thumbnail's edges on the way home, and
  * the copy left behind would show round it. Returns the way to put them back.
