@@ -408,10 +408,28 @@ export function findMedia(id: string): MediaOrigin | null {
  * the copy left behind would show round it. Returns the way to put them back.
  */
 export function hideMedia(id: string): () => void {
-  const imgs = [...document.querySelectorAll<HTMLElement>(`[data-media="${CSS.escape(id)}"] img`)];
-  for (const img of imgs) img.style.visibility = 'hidden';
+  /* the whole box, not just its picture: an empty outline sitting still while
+     the picture bounces in front of it reads as two things, not one */
+  const boxes = [...document.querySelectorAll<HTMLElement>(`[data-media="${CSS.escape(id)}"]`)];
+  for (const box of boxes) box.style.visibility = 'hidden';
   return () => {
-    for (const img of imgs) img.style.visibility = '';
+    for (const box of boxes) {
+      box.style.visibility = '';
+      /* the picture is back where it lives the instant it lands; the outline
+         draws itself in around it just after */
+      if (REDUCED_MOTION) continue;
+      const cs = getComputedStyle(box);
+      const frames: Keyframe[] = [{}, {}];
+      if (parseFloat(cs.borderTopWidth)) {
+        frames[0].borderColor = 'transparent';
+        frames[1].borderColor = cs.borderTopColor;
+      }
+      if (cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth)) {
+        frames[0].outlineColor = 'transparent';
+        frames[1].outlineColor = cs.outlineColor;
+      }
+      if (Object.keys(frames[0]).length) box.animate(frames, { duration: 220, easing: CURVE });
+    }
   };
 }
 
