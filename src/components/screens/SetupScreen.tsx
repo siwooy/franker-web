@@ -3,6 +3,7 @@ import { Btn, Field, Label } from '@/components/primitives/Controls';
 import { backend } from '@/lib/backend';
 import { USERNAME_RULE, usernameOf } from '@/lib/format';
 import { Hover } from '@/lib/hover';
+import { CURVE } from '@/lib/motion';
 import { useFranker } from '@/state/store';
 import { C, EASE, FONT } from '@/styles/theme';
 
@@ -21,7 +22,8 @@ import { C, EASE, FONT } from '@/styles/theme';
  * here — both are a tap away on your own profile, and neither is worth
  * standing between somebody and the thing they came to do.
  */
-export function SetupScreen() {
+/** `leaving`: it is closing, and plays its way out before it unmounts */
+export function SetupScreen({ leaving = false }: { leaving?: boolean }) {
   const { actions, mode } = useFranker();
   const server = mode === 'server';
   /* Sign in first. Signing up happens once; signing in happens every time a
@@ -146,12 +148,20 @@ export function SetupScreen() {
         placeItems: 'center',
         padding: 22,
         overflowY: 'auto',
-        animation: `frankerFadeIn .35s ${EASE.scribble} both`,
+        pointerEvents: leaving ? 'none' : undefined,
+        animation: leaving ? `frankerFadeOut .24s ${CURVE} both` : `frankerFadeIn .35s ${CURVE} both`,
       }}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        style={{ width: '100%', maxWidth: 420, display: 'flex', flexDirection: 'column', gap: 18 }}
+        style={{
+          width: '100%',
+          maxWidth: 420,
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 18,
+          animation: leaving ? `frankerCardOut .22s ${CURVE} both` : `frankerCardIn .42s ${CURVE} both`,
+        }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
           <img src="/logo-mark.png" alt="franker" style={{ height: 40, width: 'auto' }} />

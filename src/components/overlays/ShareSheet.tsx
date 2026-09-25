@@ -1,6 +1,8 @@
 import { Avatar } from '@/components/primitives/Avatar';
+import { Sheet } from '@/components/primitives/Sheet';
 import { plural, since } from '@/lib/format';
 import { Hover } from '@/lib/hover';
+import { CURVE, usePresence, useSticky } from '@/lib/motion';
 import { commentLink, postLink } from '@/lib/route';
 import { clubById, personById, threadTitleId, useFranker } from '@/state/store';
 import { C, EASE, T } from '@/styles/theme';
@@ -8,45 +10,21 @@ import { C, EASE, T } from '@/styles/theme';
 /** send a post into a dm or a club room */
 export function ShareSheet() {
   const { data, ui, actions } = useFranker();
-  if (ui.shareOf === null) return null;
-  const post = data.posts.find((p) => p.id === ui.shareOf);
+  /* what it was opened on, kept for the length of its exit */
+  const shown = useSticky(ui.shareOf !== null ? { of: ui.shareOf, comment: ui.shareComment } : null);
+  if (!shown) return null;
+  const post = data.posts.find((p) => p.id === shown.of);
   const club = post ? clubById(data, post.clubId) : null;
-  const comment = post?.comments.find((k) => k.id === ui.shareComment);
+  const comment = post?.comments.find((k) => k.id === shown.comment);
   const link = post ? (comment ? commentLink(post.id, comment.id) : postLink(post.id)) : '';
 
   return (
-    <div
-      onClick={actions.closeShare}
-      style={{
-        position: 'fixed',
-        inset: 0,
-        zIndex: 65,
-        background: 'rgba(68,68,68,.72)',
-        backdropFilter: 'blur(5px)',
-        display: 'grid',
-        placeItems: 'center',
-        padding: 28,
-        cursor: 'pointer',
-        animation: `frankerFadeIn .22s ${EASE.settle} both`,
-      }}
+    <Sheet
+      open={ui.shareOf !== null}
+      onClose={actions.closeShare}
+      label={comment ? 'send this comment' : 'send to a chat'}
+      panelStyle={{ overflow: 'auto', padding: 16, gap: 12 }}
     >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        style={{
-          width: '100%',
-          maxWidth: 420,
-          maxHeight: '78vh',
-          overflow: 'auto',
-          background: C.page,
-          border: `1.5px solid ${C.ink}`,
-          borderRadius: '19px 14px 17px 15px',
-          padding: 16,
-          cursor: 'default',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 12,
-        }}
-      >
         <div>
           <div style={{ fontSize: 17, fontWeight: 800 }}>
             {comment ? 'send this comment' : 'send to a chat'}
@@ -197,25 +175,29 @@ export function ShareSheet() {
               fontSize: 14,
               fontWeight: 700,
               padding: '11px 14px',
-              borderRadius: 12,
+              borderRadius: '12px 9px 11px 10px',
               cursor: 'pointer',
             }}
           >
             done
           </button>
         </div>
-      </div>
-    </div>
+    </Sheet>
   );
 }
 
 /** one line, explosive gray, gone in 2.1s */
 export function Toast() {
   const { ui } = useFranker();
-  if (!ui.toast) return null;
+  /* it slides away rather than blinking out, still saying what it said */
+  const text = useSticky(ui.toast || null);
+  const { mounted, leaving } = usePresence(!!ui.toast, 220);
+  if (!mounted || !text) return null;
   return (
     <div
+      role="status"
       style={{
+        pointerEvents: 'none',
         position: 'fixed',
         zIndex: 60,
         left: '50%',
@@ -231,10 +213,10 @@ export function Toast() {
         fontWeight: 800,
         padding: '12px 18px',
         borderRadius: '15px 11px 14px 12px',
-        animation: `frankerFadeIn .3s ${EASE.settle} both`,
+        animation: leaving ? `frankerToastOut .22s ${CURVE} both` : `frankerToastIn .35s ${CURVE} both`,
       }}
     >
-      {ui.toast}
+      {text}
     </div>
   );
 }

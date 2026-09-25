@@ -1,9 +1,12 @@
-import { useEffect, useRef, useState, type MouseEvent, type PointerEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent } from 'react';
+import { flushSync } from 'react-dom';
 import { Icon } from '@/components/icons/Icon';
 import { PhotoFill, VideoStage } from '@/components/feed/Media';
 import { Avatar } from '@/components/primitives/Avatar';
-import { n, names, since } from '@/lib/format';
+import { Count } from '@/components/primitives/Count';
+import { names, since } from '@/lib/format';
 import { Hover } from '@/lib/hover';
+import { CURVE, REDUCED_MOTION, findMedia, play, pop, takeMedia, type MediaOrigin } from '@/lib/motion';
 import { clubById, mediaList, personById, useFranker } from '@/state/store';
 import { C, EASE } from '@/styles/theme';
 
@@ -11,121 +14,297 @@ import { C, EASE } from '@/styles/theme';
 const ON_BLACK = C.page;
 const ON_BLACK_QUIET = 'rgba(233,233,233,.66)';
 
+/** the whole picture, unclipped — where every zoom ends */
+const FULL = 'inset(0px 0px 0px 0px round 0px 0px 0px 0px)';
+
+/**
+ * Where a picture drawn `contain` inside `box` would sit if it were instead the
+ * thumbnail at `o` — the transform that puts it there and the clip that crops
+ * it to the thumbnail's `cover`. Played forwards it is the picture growing out
+ * of the thumbnail; backwards, shrinking into it.
+ */
+function fromThumb(box: DOMRect, o: MediaOrigin) {
+  const fit = Math.min(box.width / o.nw, box.height / o.nh);
+  const w = o.nw * fit;
+  const h = o.nh * fit;
+  const x = (box.width - w) / 2;
+  const y = (box.height - h) / 2;
+  /* cover: scaled until the thumbnail is filled, the overflow clipped away */
+  const s = Math.max(o.rect.width / w, o.rect.height / h);
+  const tx = o.rect.left + o.rect.width / 2 - (box.left + box.width / 2);
+  const ty = o.rect.top + o.rect.height / 2 - (box.top + box.height / 2);
+  const vw = o.rect.width / s;
+  const vh = o.rect.height / s;
+  const top = y + (h - vh) / 2;
+  const left = x + (w - vw) / 2;
+  const radii = (o.radius || '0px')
+    .split('/')[0]
+    .trim()
+    .split(/\s+/)
+    .map((r) => `${((parseFloat(r) || 0) / s).toFixed(2)}px`);
+  while (radii.length < 4) radii.push(radii[radii.length % Math.max(1, radii.length)] || '0px');
+  return {
+    transform: `translate(${tx}px, ${ty}px) scale(${s})`,
+    clipPath: `inset(${top}px ${box.width - left - vw}px ${box.height - top - vh}px ${left}px round ${radii.slice(0, 4).join(' ')})`,
+  };
+}
+
 /**
  * A picture, at the size of the screen.
  *
- * It used to be a 66vh card on a grey scrim with 40px of padding all round and
- * two text buttons in the top-right corner to step with. On a desktop that was
- * a picture in a frame; on a phone it was a postage stamp with 80px of the
- * width given to padding, a light-grey card behind a portrait photo, and no
- * way to move but two small words.
+ * Black, edge to edge, the picture `contain`ed so none of it is cropped, and
+ * the chrome laid over it rather than stacked under it.
  *
- * Now: black, edge to edge, the picture `contain`ed so none of it is cropped,
- * and the chrome laid over it rather than stacked under it. Swipe to move,
- * swipe down to close, tap the picture to put the chrome away. The two bars
- * sit on gradients because a caption over a white photograph has to stay
- * legible without a panel behind it.
+ * It opens out of the thumbnail you tapped and closes back into it, so the
+ * picture is one object the whole way rather than a copy appearing over the
+ * original. Everything under a finger follows the finger: drag sideways and
+ * the picture comes with you, 1:1, and either goes or settles back; drag down
+ * and it shrinks away from you while the black thins, and lets go into its
+ * thumbnail or back to full size. The drag writes straight to the element's
+ * style — a re-render per pointer event is what made the old swipe lag behind
+ * the thumb.
  */
 export function Lightbox() {
   const { data, ui, actions, vw } = useFranker();
   const open = ui.lightbox !== null;
   const phone = vw < 720;
   const [bare, setBare] = useState(false);
-  const drag = useRef<{ x: number; y: number; on: boolean } | null>(null);
-  const [slide, setSlide] = useState(0);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const shadeRef = useRef<HTMLDivElement>(null);
+  const layerRef = useRef<HTMLDivElement>(null);
+  const drag = useRef<{ x: number; y: number; t: number; dx: number; dy: number; axis: 'x' | 'y' | null } | null>(
+    null,
+  );
+  const closing = useRef(false);
+  /** which way the last step went, so the next picture comes in from that side */
+  const stepDir = useRef(0);
+  const shownAt = useRef(-1);
+
+  const source = ui.lbList.length ? ui.lbList : mediaList(data);
+  const count = source.length;
+  const at = open && count ? (((ui.lightbox as number) % count) + count) % count : 0;
+  const item = open && count ? source[at] : null;
+  const many = count > 1;
+
+  /* Out: back into the thumbnail when it is still on screen, otherwise a
+     shrink and fade. From wherever a drag left it — the first frame is the
+     picture's current transform, not its resting one. */
+  const close = () => {
+    const layer = layerRef.current;
+    const shade = shadeRef.current;
+    const root = rootRef.current;
+    if (closing.current) return;
+    if (!item || !layer || !shade || !root || REDUCED_MOTION) {
+      actions.closeLightbox();
+      return;
+    }
+    closing.current = true;
+    setBare(true);
+    const was = layer.style.transform || 'none';
+    const dim = shade.style.opacity || '1';
+    layer.style.transform = '';
+    shade.style.opacity = '';
+    const home = item.kind === 'photo' ? findMedia(item.itemId) : null;
+    const a = home
+      ? layer.animate([{ transform: was, clipPath: FULL }, fromThumb(root.getBoundingClientRect(), home)], {
+          duration: 320,
+          easing: CURVE,
+          fill: 'forwards',
+        })
+      : layer.animate(
+          [
+            { transform: was, opacity: 1 },
+            { transform: 'scale(.9)', opacity: 0 },
+          ],
+          { duration: 220, easing: CURVE, fill: 'forwards' },
+        );
+    shade.animate([{ opacity: dim }, { opacity: 0 }], { duration: home ? 320 : 220, easing: CURVE, fill: 'forwards' });
+    const done = () => {
+      closing.current = false;
+      actions.closeLightbox();
+    };
+    a.finished.then(done, done);
+  };
+
+  const closeNow = useRef(close);
+  closeNow.current = close;
 
   useEffect(() => {
     if (!open) return;
     setBare(false);
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') actions.closeLightbox();
+      if (e.key === 'Escape') closeNow.current();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
+    // close reads refs and the current item; binding it per item is not needed
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, actions]);
 
-  const source = ui.lbList.length ? ui.lbList : mediaList(data);
+  const step = (dir: number) => {
+    stepDir.current = dir;
+    actions.stepLightbox(dir, count);
+  };
 
   /* arrows step, and the list length has to be in scope to say by how much */
   useEffect(() => {
-    if (!open || !source.length) return;
+    if (!open || !count) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'ArrowLeft') actions.stepLightbox(-1, source.length);
-      if (e.key === 'ArrowRight') actions.stepLightbox(1, source.length);
+      if (e.key === 'ArrowLeft') step(-1);
+      if (e.key === 'ArrowRight') step(1);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [open, actions, source.length]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, actions, count]);
 
-  if (!open || !source.length) return null;
+  /* In: out of the thumbnail when there is one to come out of. */
+  useLayoutEffect(() => {
+    const layer = layerRef.current;
+    const root = rootRef.current;
+    if (!open || !item || !layer || !root) {
+      shownAt.current = -1;
+      return;
+    }
+    if (shownAt.current === -1) {
+      shownAt.current = at;
+      if (layer.dataset.opened) return;
+      layer.dataset.opened = '1';
+      play(shadeRef.current, [{ opacity: 0 }, { opacity: 1 }], 320);
+      const from = item.kind === 'photo' ? takeMedia(item.itemId) : null;
+      if (from) play(layer, [fromThumb(root.getBoundingClientRect(), from), { transform: 'none', clipPath: FULL }], 420);
+      else play(layer, [{ opacity: 0, transform: 'scale(.94)' }, { opacity: 1, transform: 'none' }], 300);
+      return;
+    }
+    if (shownAt.current === at) return;
+    shownAt.current = at;
+    /* the next picture comes in from the side the last one left by */
+    const dir = stepDir.current || 1;
+    stepDir.current = 0;
+    layer.getAnimations().forEach((a) => a.cancel());
+    play(layer, [{ opacity: 0, transform: `translateX(${dir * 72}px)` }, { opacity: 1, transform: 'none' }], 300);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, at, item?.itemId]);
 
-  const at = (((ui.lightbox as number) % source.length) + source.length) % source.length;
-  const item = source[at];
+  if (!open || !item) return null;
+
   const post = data.posts.find((p) => p.id === item.postId);
   const club = clubById(data, item.clubId);
   const stop = (e: MouseEvent) => e.stopPropagation();
   const my = data.meId || '';
   const liked = !!post?.likes.includes(my);
   const boosted = !!post?.boosts.includes(my);
-  const many = source.length > 1;
 
-  /* A drag is a step if it went mostly sideways and far enough, a close if it
-     went mostly down. Anything shorter is a tap, which puts the chrome away —
-     the gesture people already expect from a photo viewer. */
+  /* A drag decides what it is after 8px: mostly sideways is a step, mostly
+     down is a close, and nothing is a tap, which puts the chrome away. */
   const down = (e: PointerEvent) => {
-    drag.current = { x: e.clientX, y: e.clientY, on: true };
+    if (closing.current || !e.isPrimary) return;
+    drag.current = { x: e.clientX, y: e.clientY, t: performance.now(), dx: 0, dy: 0, axis: null };
   };
   const move = (e: PointerEvent) => {
     const d = drag.current;
-    if (!d?.on) return;
-    const dx = e.clientX - d.x;
-    if (Math.abs(dx) > Math.abs(e.clientY - d.y)) setSlide(dx);
+    const layer = layerRef.current;
+    const shade = shadeRef.current;
+    if (!d || !layer || !shade) return;
+    d.dx = e.clientX - d.x;
+    d.dy = e.clientY - d.y;
+    if (!d.axis) {
+      if (Math.hypot(d.dx, d.dy) < 8) return;
+      d.axis = Math.abs(d.dx) > Math.abs(d.dy) ? 'x' : 'y';
+    }
+    if (d.axis === 'x') {
+      /* one picture has nowhere to go, so it gives a little and no more */
+      layer.style.transform = `translateX(${many ? d.dx : d.dx * 0.22}px)`;
+      return;
+    }
+    const dy = d.dy > 0 ? d.dy : d.dy * 0.2;
+    const k = Math.min(1, Math.abs(dy) / (window.innerHeight * 0.6));
+    layer.style.transform = `translate(${d.dx * 0.6}px, ${dy}px) scale(${1 - k * 0.3})`;
+    shade.style.opacity = String(Math.max(0.12, 1 - k * 1.3));
   };
-  const up = (e: PointerEvent) => {
+  const settle = () => {
+    const layer = layerRef.current;
+    const shade = shadeRef.current;
+    if (!layer || !shade) return;
+    const was = layer.style.transform;
+    const dim = shade.style.opacity;
+    layer.style.transform = '';
+    shade.style.opacity = '';
+    if (was) play(layer, [{ transform: was }, { transform: 'none' }], 320);
+    if (dim) play(shade, [{ opacity: dim }, { opacity: 1 }], 320);
+  };
+  const up = () => {
     const d = drag.current;
     drag.current = null;
-    setSlide(0);
-    if (!d?.on) return;
-    const dx = e.clientX - d.x;
-    const dy = e.clientY - d.y;
-    if (Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy)) {
-      actions.stepLightbox(dx < 0 ? 1 : -1, source.length);
+    const layer = layerRef.current;
+    if (!d || !layer) return;
+    const dt = Math.max(1, performance.now() - d.t);
+    if (!d.axis) {
+      setBare((v) => !v);
       return;
     }
-    if (dy > 110 && Math.abs(dy) > Math.abs(dx)) {
-      actions.closeLightbox();
+    if (d.axis === 'x') {
+      const flung = Math.abs(d.dx) / dt > 0.45 && Math.abs(d.dx) > 24;
+      if (!many || (Math.abs(d.dx) < 70 && !flung)) {
+        settle();
+        return;
+      }
+      const dir = d.dx < 0 ? 1 : -1;
+      const out = layer.animate(
+        [
+          { transform: `translateX(${d.dx}px)`, opacity: 1 },
+          { transform: `translateX(${-dir * layer.clientWidth * 0.6}px)`, opacity: 0 },
+        ],
+        { duration: 170, easing: CURVE, fill: 'forwards' },
+      );
+      layer.style.transform = '';
+      out.finished
+        .then(() => {
+          /* synchronously, so the next picture is in and animating before the
+             held-out frame of this one is let go */
+          flushSync(() => step(dir));
+          out.cancel();
+        })
+        .catch(() => undefined);
       return;
     }
-    if (Math.abs(dx) < 8 && Math.abs(dy) < 8) setBare((v) => !v);
+    const flung = d.dy / dt > 0.5 && d.dy > 30;
+    if (d.dy > 120 || flung) close();
+    else settle();
   };
 
   const veil = (from: string) => `linear-gradient(${from}, rgba(0,0,0,.72), rgba(0,0,0,0))`;
+  /* the chrome arrives a beat after the picture, so it is not in the way of the zoom */
+  const chromeIn = `frankerFadeIn .3s ${CURVE} .16s backwards`;
 
   return (
     <div
-      onClick={actions.closeLightbox}
+      ref={rootRef}
+      onClick={close}
       style={{
         position: 'fixed',
         inset: 0,
         zIndex: 70,
-        /* black, and only black: a photograph is the one thing in franker that
-           should be looked at without the page around it */
-        background: '#000',
         display: 'grid',
         gridTemplateRows: '1fr',
         overflow: 'hidden',
-        animation: `frankerFadeIn .22s ${EASE.settle} both`,
       }}
     >
+      {/* black, and only black: a photograph is the one thing in franker that
+          should be looked at without the page around it. its own layer, so it
+          can thin out under a drag while the picture stays solid */}
+      <div ref={shadeRef} aria-hidden="true" style={{ position: 'absolute', inset: 0, background: '#000' }} />
+
       {/* the picture itself, filling everything, chrome floating over it */}
       <div
+        ref={layerRef}
         onClick={stop}
         onPointerDown={down}
         onPointerMove={move}
         onPointerUp={up}
         onPointerCancel={() => {
           drag.current = null;
-          setSlide(0);
+          settle();
         }}
         style={{
           position: 'relative',
@@ -139,8 +318,6 @@ export function Lightbox() {
           overflow: 'hidden',
           touchAction: 'none',
           cursor: item.kind === 'video' ? 'default' : 'zoom-out',
-          transform: `translateX(${slide * 0.4}px)`,
-          transition: slide ? 'none' : `transform .25s ${EASE.settle}`,
         }}
       >
         {item.kind === 'photo' ? (
@@ -168,9 +345,10 @@ export function Lightbox() {
           opacity: bare ? 0 : 1,
           pointerEvents: bare ? 'none' : 'auto',
           transition: `opacity .25s ${EASE.settle}`,
+          animation: chromeIn,
         }}
       >
-        <Round onClick={actions.closeLightbox} label="close">
+        <Round onClick={close} label="close">
           <Icon name="back" size={20} stroke={2.1} color={ON_BLACK} />
         </Round>
         {many && (
@@ -183,9 +361,10 @@ export function Lightbox() {
               padding: '8px 12px',
               borderRadius: '11px 8px 10px 9px',
               background: 'rgba(255,255,255,.14)',
+              fontVariantNumeric: 'tabular-nums',
             }}
           >
-            {at + 1} / {source.length}
+            {at + 1} / {count}
           </span>
         )}
       </div>
@@ -193,8 +372,8 @@ export function Lightbox() {
       {/* ---- the two arrows, for a pointer that cannot swipe ---- */}
       {many && !phone && (
         <>
-          <Side side="left" onClick={() => actions.stepLightbox(-1, source.length)} hidden={bare} />
-          <Side side="right" onClick={() => actions.stepLightbox(1, source.length)} hidden={bare} />
+          <Side side="left" onClick={() => step(-1)} hidden={bare} />
+          <Side side="right" onClick={() => step(1)} hidden={bare} />
         </>
       )}
 
@@ -215,6 +394,7 @@ export function Lightbox() {
           opacity: bare ? 0 : 1,
           pointerEvents: bare ? 'none' : 'auto',
           transition: `opacity .25s ${EASE.settle}`,
+          animation: chromeIn,
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -306,9 +486,9 @@ export function Lightbox() {
 
         {post && (
           <div style={{ display: 'flex', alignItems: 'center', gap: phone ? 4 : 10, flexWrap: 'wrap' }}>
-            <DarkAction onClick={() => actions.toggleLike(post.id)} color={liked ? ON_BLACK : ON_BLACK_QUIET}>
+            <DarkAction onClick={() => actions.toggleLike(post.id)} pops={!liked} color={liked ? ON_BLACK : ON_BLACK_QUIET}>
               <Icon name="like" size={19} fill={liked ? ON_BLACK : 'none'} />
-              {n(post.likes.length)}
+              <Count n={post.likes.length} />
             </DarkAction>
             <DarkAction
               onClick={() => {
@@ -318,11 +498,11 @@ export function Lightbox() {
               color={ON_BLACK_QUIET}
             >
               <Icon name="reply" size={19} />
-              {n(post.comments.length)}
+              <Count n={post.comments.length} />
             </DarkAction>
-            <DarkAction onClick={() => actions.toggleBoost(post.id)} color={boosted ? ON_BLACK : ON_BLACK_QUIET}>
+            <DarkAction onClick={() => actions.toggleBoost(post.id)} pops={!boosted} color={boosted ? ON_BLACK : ON_BLACK_QUIET}>
               <Icon name="boost" size={19} />
-              {n(post.boosts.length)}
+              <Count n={post.boosts.length} />
             </DarkAction>
             <DarkAction
               onClick={() => {
@@ -444,10 +624,13 @@ function DarkAction({
   children,
   color,
   onClick,
+  pops,
 }: {
   children: React.ReactNode;
   color: string;
   onClick: () => void;
+  /** turning this on gets the overshoot a like gets */
+  pops?: boolean;
 }) {
   return (
     <Hover
@@ -455,6 +638,7 @@ function DarkAction({
       type="button"
       onClick={(e: MouseEvent) => {
         e.stopPropagation();
+        if (pops) pop((e.currentTarget as HTMLElement).querySelector('svg'));
         onClick();
       }}
       style={{

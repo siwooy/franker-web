@@ -1,8 +1,9 @@
 import { Icon } from '@/components/icons/Icon';
+import { Tabs } from '@/components/primitives/Tabs';
 import { headerCopy } from '@/lib/derive';
 import { Hover } from '@/lib/hover';
 import { isMe, useFranker } from '@/state/store';
-import { C, EASE, T } from '@/styles/theme';
+import { C, EASE } from '@/styles/theme';
 
 /** read by assistive tech, painted nowhere — the feed's heading uses this */
 const SR_ONLY = {
@@ -17,6 +18,11 @@ const SR_ONLY = {
   whiteSpace: 'nowrap',
   border: 0,
 } as const;
+
+const FEED_TABS = [
+  { key: 'for you', label: 'for you' },
+  { key: 'your clubs', label: 'your clubs' },
+] as const;
 
 /** sticky inside the middle column — the only place blur is allowed */
 export function ScreenHeader() {
@@ -92,34 +98,7 @@ export function ScreenHeader() {
         </div>
       </div>
 
-      {isFeed && (
-        <div style={{ display: 'flex' }}>
-          {(['for you', 'your clubs'] as const).map((key) => {
-            const on = ui.tab === key;
-            return (
-              <button
-                key={key}
-                type="button"
-                onClick={() => actions.setUi({ tab: key })}
-                style={{
-                  flex: 1,
-                  background: 'none',
-                  border: 'none',
-                  borderBottom: `3px solid ${on ? C.ink : 'rgba(173,173,173,.35)'}`,
-                  color: on ? C.ink : C.quietText,
-                  fontSize: 15,
-                  fontWeight: 800,
-                  padding: '12px 0 14px',
-                  cursor: 'pointer',
-                  transition: T,
-                }}
-              >
-                {key}
-              </button>
-            );
-          })}
-        </div>
-      )}
+      {isFeed && <Tabs tabs={FEED_TABS} value={ui.tab} onChange={(tab) => actions.setUi({ tab })} />}
     </header>
   );
 }

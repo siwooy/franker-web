@@ -5,7 +5,7 @@ import type { ID } from '@/data/types';
 import { useFileUrl } from '@/lib/files';
 import { clock } from '@/lib/format';
 import { Hover } from '@/lib/hover';
-import { REDUCED_MOTION } from '@/lib/motion';
+import { CURVE, REDUCED_MOTION } from '@/lib/motion';
 import { C, EASE, T } from '@/styles/theme';
 
 const TRACK = 'M0 7 C50 5.6, 100 8.3, 150 6.9 C200 5.6, 250 8.2, 300 7 C333 6.2, 366 7.9, 400 7';
@@ -64,20 +64,37 @@ export function PhotoFill({
   fit?: 'cover' | 'contain';
 }) {
   const src = useFileUrl(fileId);
+  /* A picture that has to be fetched fades up over its scribble once it has
+     decoded, instead of painting in top to bottom or popping in whole. One
+     that is already decoded — the same picture the lightbox is opening out of
+     — is simply there, because fading it would undo the zoom. */
+  const [readySrc, setReadySrc] = useState<string | null>(null);
+  const ready = !!src && readySrc === src;
+  const cover = fit === 'cover';
+  const shown = (img: HTMLImageElement | null) => {
+    if (img?.complete && img.naturalWidth && !ready) setReadySrc(src);
+  };
   return (
     <>
-      {/* only while there is nothing to show. It used to render underneath the
-          image as well, which was invisible while the image covered its box —
-          and then the lightbox started containing instead, and the scribble
-          appeared in the letterboxing on either side. */}
-      {!src && <ScribbleFill loading={!!fileId} />}
+      {/* It used to render underneath the image as well, which was invisible
+          while the image covered its box — and then the lightbox started
+          containing instead, and the scribble appeared in the letterboxing on
+          either side. So: under a cropped picture until it has loaded, and
+          under a contained one never. */}
+      {(!src || (cover && !ready)) && <ScribbleFill loading={!!fileId} />}
       {src && (
         <img
+          ref={shown}
           src={src}
           alt={label || ''}
           loading="lazy"
           decoding="async"
           draggable={false}
+          onLoad={(e) => {
+            if (ready) return;
+            if (!REDUCED_MOTION) e.currentTarget.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300, easing: CURVE });
+            setReadySrc(src);
+          }}
           style={{
             position: 'absolute',
             left: 0,

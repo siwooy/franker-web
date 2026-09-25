@@ -1,7 +1,9 @@
 import { Avatar } from '@/components/primitives/Avatar';
+import { Sheet } from '@/components/primitives/Sheet';
 import { Icon } from '@/components/icons/Icon';
 import type { Club, Person } from '@/data/types';
 import { Hover } from '@/lib/hover';
+import { useSticky } from '@/lib/motion';
 import { plural } from '@/lib/format';
 import {
   clubById,
@@ -28,45 +30,18 @@ import { C, EASE, T } from '@/styles/theme';
  */
 export function PeopleSheet() {
   const { data, ui, actions } = useFranker();
-  if (!ui.peopleOf) return null;
+  /* whose list it was, kept for the length of its exit */
+  const shown = useSticky(ui.peopleOf ? { of: ui.peopleOf, kind: ui.peopleKind } : null);
+  if (!shown) return null;
 
-  const subject = ui.peopleOf;
-  const followers = ui.peopleKind === 'followers';
+  const subject = shown.of;
+  const followers = shown.kind === 'followers';
   const list = followers ? followersOf(data, subject) : null;
   const following = followers ? null : followingOf(data, subject);
   const total = list ? list.length : (following?.people.length || 0) + (following?.clubs.length || 0);
 
   return (
-    <div
-      onClick={actions.closePeople}
-      style={{
-        position: 'fixed',
-        inset: 0,
-        zIndex: 65,
-        background: 'rgba(68,68,68,.72)',
-        backdropFilter: 'blur(5px)',
-        display: 'grid',
-        placeItems: 'center',
-        padding: 22,
-        cursor: 'pointer',
-        animation: `frankerFadeIn .22s ${EASE.settle} both`,
-      }}
-    >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        style={{
-          width: '100%',
-          maxWidth: 420,
-          maxHeight: '78vh',
-          display: 'flex',
-          flexDirection: 'column',
-          background: C.page,
-          border: `1.5px solid ${C.ink}`,
-          borderRadius: '19px 14px 17px 15px',
-          cursor: 'default',
-          overflow: 'hidden',
-        }}
-      >
+    <Sheet open={!!ui.peopleOf} onClose={actions.closePeople} label={followers ? 'followers' : 'following'}>
         <div
           style={{
             display: 'flex',
@@ -146,8 +121,7 @@ export function PeopleSheet() {
           )}
           {following?.clubs.map((c) => <Row key={c.id} who={c} club />)}
         </div>
-      </div>
-    </div>
+    </Sheet>
   );
 }
 

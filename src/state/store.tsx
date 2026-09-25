@@ -34,6 +34,7 @@ import {
 import { backend, type ImportSummary, type SignUpInput } from '@/lib/backend';
 import { deleteFile, putFile } from '@/lib/files';
 import { handleFor, handleForClub, handleOf, joinedStamp, uid } from '@/lib/format';
+import { markArrived, noteBack, scrollToTop } from '@/lib/motion';
 import { pathOf, routeOf } from '@/lib/route';
 
 export interface FrankerProps {
@@ -59,6 +60,7 @@ export interface UiState {
      because a keystroke in the shared ui re-renders every post on screen */
   contributors: ID[];
   attachments: PostItem[];
+  /** a post was just accepted: the composer empties itself on this, in the same frame */
   posting: boolean;
   clubMenu: boolean;
   contribMenu: boolean;
@@ -466,11 +468,13 @@ export function FrankerProvider({
   const replyRef = useRef<HTMLInputElement | null>(null);
   /** the write that was interrupted by the setup sheet, waiting for a profile */
   const pendingRef = useRef<(() => void) | null>(null);
-  /** posts whose paper plane has not left the button yet — the server may echo them back early */
+  /** posts written here that the server has not confirmed yet. a push from
+      the server in that window would not have them, and dropping one for a
+      moment would play its entrance a second time when it came back. */
   const inFlightRef = useRef<Set<ID>>(new Set());
   const vw = useViewportWidth();
 
-  const timers = useRef<{ toast?: number; post?: number; land?: number; drop?: number; save?: number }>({});
+  const timers = useRef<{ toast?: number; post?: number; save?: number }>({});
 
   /* boot: local answers straight away from localStorage; the server takes a moment */
   useEffect(() => {
@@ -492,17 +496,30 @@ export function FrankerProvider({
     const off = backend.onData((d) => {
       if (!live) return;
       bootedRef.current = true;
-      setData((prev) => ({
-        ...d,
-        /* the paper plane is mid-flight on this device only: a post that has
-           not dropped in yet stays out, one that is landing keeps landing */
-        posts: d.posts
-          .filter((p) => !inFlightRef.current.has(p.id))
-          .map((p) => {
-            const was = prev.posts.find((x) => x.id === p.id);
-            return was?.landing ? { ...p, landing: true } : p;
-          }),
-      }));
+      setData((prev) => {
+        /* what somebody else just did, so it can arrive rather than appear.
+           only a handful: a push that brings a whole page of new rows is a
+           reload, and a reload does not animate row by row */
+        if (prev.posts.length || prev.threads.length) {
+          const known = new Set<ID>();
+          for (const p of prev.posts) {
+            known.add(p.id);
+            for (const k of p.comments) known.add(k.id);
+          }
+          for (const t of prev.threads) for (const m of t.msgs) known.add(m.id);
+          const fresh: ID[] = [];
+          for (const p of d.posts) {
+            if (!known.has(p.id)) fresh.push(p.id);
+            for (const k of p.comments) if (!known.has(k.id)) fresh.push(k.id);
+          }
+          for (const t of d.threads) for (const m of t.msgs) if (!known.has(m.id)) fresh.push(m.id);
+          if (fresh.length <= 4) markArrived(fresh);
+        }
+        const mine = prev.posts.filter(
+          (p) => inFlightRef.current.has(p.id) && !d.posts.some((x) => x.id === p.id),
+        );
+        return { ...d, posts: [...mine, ...d.posts] };
+      });
       setUi_((s) => ({ ...s, booting: false }));
     });
     return () => {
@@ -543,6 +560,7 @@ export function FrankerProvider({
   /* the back and forward buttons */
   useEffect(() => {
     const onPop = () => {
+      noteBack();
       const next = routeOf(location.pathname, dataRef.current);
       setUi_((s) => ({ ...s, ...(next || { screen: 'feed' as const }) }));
     };
@@ -569,8 +587,6 @@ export function FrankerProvider({
     return () => {
       window.clearTimeout(owned.toast);
       window.clearTimeout(owned.post);
-      window.clearTimeout(owned.land);
-      window.clearTimeout(owned.drop);
       window.clearTimeout(owned.save);
     };
   }, []);
@@ -695,12 +711,20 @@ export function FrankerProvider({
       setUi,
       updateUi,
 
-      go: (screen) => setUi({ screen, openContribs: null, newChatOpen: false }),
+      go: (screen) => {
+        /* the tab you are already on: back to the top of it, the way every
+           feed app answers a second tap */
+        if (uiRef.current.screen === screen) scrollToTop();
+        setUi({ screen, openContribs: null, newChatOpen: false });
+      },
       goPost: () => {
         setUi({ screen: 'feed' });
         window.setTimeout(() => composerRef.current?.focus(), 60);
       },
-      goBack: () => updateUi((s) => ({ screen: s.backTo || 'feed' })),
+      goBack: () => {
+        noteBack();
+        updateUi((s) => ({ screen: s.backTo || 'feed' }));
+      },
       openProfile,
       openMe: () => {
         const id = meNow();
@@ -993,25 +1017,20 @@ export function FrankerProvider({
           comments: [],
         };
         window.clearTimeout(timers.current.post);
-        window.clearTimeout(timers.current.land);
-        window.clearTimeout(timers.current.drop);
-        setUi({ attachments: [], contributors: [], posting: true });
-        /* the server can have it now; the feed shows it once the plane has left */
+        /* In the feed at once. It used to wait 2.3s behind a paper plane and
+           then drop in whole; the composer's own words now carry it there
+           (lib/motion), so the post is on screen from the first frame. */
+        markArrived([post.id]);
         inFlightRef.current.add(post.id);
-        remote(backend.write.publish(post));
-        timers.current.drop = window.setTimeout(() => {
-          inFlightRef.current.delete(post.id);
-          patchData((prev) =>
-            prev.posts.some((p) => p.id === post.id)
-              ? { posts: prev.posts.map((p) => (p.id === post.id ? { ...p, landing: true } : p)) }
-              : { posts: [{ ...post, landing: true }, ...prev.posts] },
-          );
-          timers.current.land = window.setTimeout(
-            () => mutatePost(post.id, (q) => ({ ...q, landing: false })),
-            1300,
-          );
-        }, 2320);
-        timers.current.post = window.setTimeout(() => setUi({ posting: false }), 3700);
+        patchData((prev) => ({ posts: [post, ...prev.posts.filter((p) => p.id !== post.id)] }));
+        setUi({ attachments: [], contributors: [], posting: true });
+        remote(
+          backend.write.publish(post).finally(() => {
+            inFlightRef.current.delete(post.id);
+          }),
+        );
+        /* long enough to swallow a double tap, short enough to post again */
+        timers.current.post = window.setTimeout(() => setUi({ posting: false }), 450);
       },
 
       toggleLike: (postId) => {
@@ -1089,6 +1108,7 @@ export function FrankerProvider({
              here — a cycle that survives the dev server and not the bundle. */
           asClubId: actingAsClub(),
         };
+        markArrived([comment.id]);
         mutatePost(postId, (p) => ({ ...p, comments: [...p.comments, comment] }));
         remote(backend.write.addComment(postId, comment));
       },
@@ -1259,6 +1279,7 @@ export function FrankerProvider({
           media: s.msgStaged,
         };
         const threadId = s.openThread;
+        markArrived([entry.id]);
         patchData((d) => ({
           threads: d.threads.map((t) =>
             t.id === threadId ? { ...t, msgs: [...t.msgs, entry], readAt: entry.createdAt } : t,

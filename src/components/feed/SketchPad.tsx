@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Btn, TextButton } from '@/components/primitives/Controls';
 import { putFile } from '@/lib/files';
-import { C, EASE } from '@/styles/theme';
+import { CURVE } from '@/lib/motion';
+import { C } from '@/styles/theme';
 
 const W = 760;
 const H = 460;
@@ -10,9 +11,12 @@ const H = 460;
 export function SketchPad({
   onSave,
   onCancel,
+  leaving = false,
 }: {
   onSave: (fileId: string) => void;
   onCancel: () => void;
+  /** closing: it plays its way out before it unmounts */
+  leaving?: boolean;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const drawing = useRef(false);
@@ -95,12 +99,14 @@ export function SketchPad({
         display: 'grid',
         placeItems: 'center',
         padding: 28,
-        animation: `frankerFadeIn .22s ${EASE.settle} both`,
+        pointerEvents: leaving ? 'none' : undefined,
+        animation: leaving ? `frankerFadeOut .24s ${CURVE} both` : `frankerFadeIn .3s ${CURVE} both`,
       }}
     >
       <div
         onClick={(e) => e.stopPropagation()}
         style={{
+          animation: leaving ? `frankerCardOut .22s ${CURVE} both` : `frankerCardIn .35s ${CURVE} both`,
           width: '100%',
           maxWidth: 800,
           background: C.page,

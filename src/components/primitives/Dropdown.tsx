@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { C, EASE } from '@/styles/theme';
+import { CURVE, usePresence } from '@/lib/motion';
+import { C } from '@/styles/theme';
 
 /**
  * A menu that cannot be clipped.
@@ -43,15 +44,15 @@ export function Dropdown({
   style?: CSSProperties;
 }) {
   const panelRef = useRef<HTMLDivElement>(null);
-  const [box, setBox] = useState<{ left: number; top: number; maxW: number } | null>(null);
+  const [box, setBox] = useState<{ left: number; top: number; maxW: number; origin: string } | null>(null);
+  /* it stays for its exit, shrinking back toward the button it came out of */
+  const { mounted, leaving } = usePresence(open, 160);
 
   /* measured after paint, so the panel's real height decides whether it goes
      above or below rather than a guess */
   useLayoutEffect(() => {
-    if (!open) {
-      setBox(null);
-      return;
-    }
+    /* closed, it keeps where it was: it is still on screen, leaving */
+    if (!open) return;
     const place = () => {
       const a = anchorRef.current;
       const p = panelRef.current;
@@ -70,7 +71,9 @@ export function Dropdown({
       const flip = h > 0 && below < h + M && r.top > below;
       const top = flip ? Math.max(M, r.top - h - 6) : r.bottom + 6;
 
-      setBox({ left, top, maxW: vw - M * 2 });
+      /* it grows out of the corner nearest the button */
+      const origin = `${flip ? 'bottom' : 'top'} ${align === 'right' ? 'right' : 'left'}`;
+      setBox({ left, top, maxW: vw - M * 2, origin });
     };
     place();
     /* once more after the panel exists, now that its size is known */
@@ -102,7 +105,7 @@ export function Dropdown({
     };
   }, [open, onClose, anchorRef]);
 
-  if (!open) return null;
+  if (!mounted) return null;
 
   return createPortal(
     <div
@@ -125,7 +128,9 @@ export function Dropdown({
         gap: 2,
         /* it is measured before it is placed; do not show it mid-measurement */
         visibility: box ? 'visible' : 'hidden',
-        animation: `frankerFadeIn .18s ${EASE.scribble} both`,
+        transformOrigin: box?.origin,
+        pointerEvents: leaving ? 'none' : undefined,
+        animation: leaving ? `frankerMenuOut .16s ${CURVE} both` : `frankerMenuIn .24s ${CURVE} both`,
         ...style,
       }}
     >
