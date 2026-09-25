@@ -402,6 +402,19 @@ export function findMedia(id: string): MediaOrigin | null {
   return null;
 }
 
+/**
+ * Take the thumbnails for `id` off the page while the full picture is out of
+ * them — it bounces a little past the thumbnail's edges on the way home, and
+ * the copy left behind would show round it. Returns the way to put them back.
+ */
+export function hideMedia(id: string): () => void {
+  const imgs = [...document.querySelectorAll<HTMLElement>(`[data-media="${CSS.escape(id)}"] img`)];
+  for (const img of imgs) img.style.visibility = 'hidden';
+  return () => {
+    for (const img of imgs) img.style.visibility = '';
+  };
+}
+
 /* ================================================================
    overlays
    Something that closes has to stay on screen long enough to be seen leaving.
