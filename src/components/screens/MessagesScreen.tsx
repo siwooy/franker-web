@@ -931,7 +931,8 @@ function ThreadComposer({ thread }: { thread: Thread }) {
         flex: 'none',
         background: C.page,
         borderTop: `1px solid ${C.hairline}`,
-        padding: '12px 18px 18px',
+        /* clear of the home indicator, now that nothing sits under it on a phone */
+        padding: '12px 18px calc(18px + env(safe-area-inset-bottom, 0px))',
       }}
     >
       {ui.msgStaged.length > 0 && (
