@@ -315,6 +315,8 @@ export interface FrankerActions {
   go: (screen: Screen) => void;
   goPost: () => void;
   goBack: () => void;
+  /** ask the server for everything again — what a pull on the feed does */
+  refresh: () => Promise<void>;
   openProfile: (id: ID, asClub?: boolean) => void;
   /** your own page — or the sheet, when there is no you yet */
   openMe: () => void;
@@ -572,7 +574,9 @@ export function FrankerProvider({
   useEffect(() => {
     if (ui.booting || !routedRef.current) return;
     const want = pathOf(ui, data);
-    if (want !== location.pathname) history.pushState(null, '', want);
+    /* marked as franker's own, so a back button in the app can go back
+       through the history instead of past it (goBack) */
+    if (want !== location.pathname) history.pushState({ fr: 1 }, '', want);
   }, [ui.screen, ui.openPost, ui.profileOf, ui.profileKind, ui.booting, data]);
 
   /* every change is written back, coalesced so typing doesn't hammer localStorage */
@@ -722,10 +726,21 @@ export function FrankerProvider({
         window.setTimeout(() => composerRef.current?.focus(), 60);
       },
       goBack: () => {
+        /* The screen before this one is in the history when franker put it
+           there: go back through it, so the arrow in the header and the
+           phone's own back button are the same move, with the same slide and
+           the same scroll position waiting. Arriving on a link, there is no
+           such screen, and the arrow goes where the page would lead. */
+        const state = history.state as { fr?: number } | null;
+        if (state?.fr) {
+          history.back();
+          return;
+        }
         noteBack();
         updateUi((s) => ({ screen: s.backTo || 'feed' }));
       },
       openProfile,
+      refresh: () => backend.refresh(),
       openMe: () => {
         const id = meNow();
         if (id) openProfile(id);

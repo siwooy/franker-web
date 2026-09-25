@@ -9,6 +9,7 @@ import { names, since } from '@/lib/format';
 import { Hover } from '@/lib/hover';
 import { EDGE, picture, warmFull } from '@/lib/images';
 import { CURVE, REDUCED_MOTION, findMedia, hideMedia, pop, takeMedia, type MediaOrigin } from '@/lib/motion';
+import { useBackClose } from '@/lib/backstack';
 import { SPRINGS, Springs, type SpringConfig } from '@/lib/spring';
 import { clubById, mediaList, personById, useFranker } from '@/state/store';
 import { C, EASE } from '@/styles/theme';
@@ -263,6 +264,8 @@ export function Lightbox() {
   };
   const closeNow = useRef(close);
   closeNow.current = close;
+  /* the phone's back button sends the picture home, the same as a throw */
+  useBackClose(open, () => closeNow.current(), 'lightbox');
 
   /* From one picture to the next: the pager springs a whole screen over, and
      only once it is there does the list move on — the neighbour that slides in

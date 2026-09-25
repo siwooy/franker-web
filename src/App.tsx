@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Lightbox } from '@/components/overlays/Lightbox';
 import { PeopleSheet } from '@/components/overlays/PeopleSheet';
 import { ShareSheet, Toast } from '@/components/overlays/ShareSheet';
@@ -16,13 +16,16 @@ import { SettingsScreen } from '@/components/screens/SettingsScreen';
 import { SetupScreen } from '@/components/screens/SetupScreen';
 import { TodoScreen } from '@/components/screens/TodoScreen';
 import { SignedOut } from '@/components/primitives/SignedOut';
+import { Logo, traceLogo } from '@/components/primitives/Logo';
 import { NavRail, RAIL, RAIL_COMPACT } from '@/components/shell/NavRail';
 import { PhoneTabBar, PhoneTopBar } from '@/components/shell/PhoneBars';
 import { RightRail } from '@/components/shell/RightRail';
 import { ScreenHeader } from '@/components/shell/ScreenHeader';
 import { Skeleton } from '@/components/shell/Skeleton';
 import { isLocked } from '@/lib/derive';
-import { DUR, play, setScroller, takeBack, usePresence } from '@/lib/motion';
+import { useBackClose } from '@/lib/backstack';
+import { CURVE, DUR, REDUCED_MOTION, play, setScroller, takeBack, usePresence } from '@/lib/motion';
+import { SPRINGS, Springs } from '@/lib/spring';
 import { FrankerProvider, useFranker, type FrankerProps } from '@/state/store';
 import { C, FONT } from '@/styles/theme';
 
@@ -137,6 +140,8 @@ function Franker() {
     const before = shownKey.current;
     if (before === routeKey || !el) return;
     shownKey.current = routeKey;
+    /* a new screen arrives with its header showing */
+    showHead.current();
     const deep = (k: string) => k.startsWith('post:') || k.startsWith('profile:');
     const back = takeBack() || (deep(before) && !deep(routeKey));
     const saved = positions.current.get(routeKey);
@@ -148,6 +153,165 @@ function Franker() {
   }, [routeKey, ui.booting]);
 
   const setup = usePresence(ui.setupOpen, 240);
+
+  /* ---------- the phone's header ----------
+     Threads' header, the part that matters: it leaves as you scroll down the
+     list and comes back the moment you scroll up, by as much as you moved
+     rather than on a timer, then tucks all the way in or out once you stop.
+     To do that it sits over the scroller instead of above it (the scroller is
+     padded by its height), and moves by transform only. */
+  const phoneNow = vw < 720;
+  const headRef = useRef<HTMLDivElement>(null);
+  const [headH, setHeadH] = useState(0);
+  const headHNow = useRef(0);
+  headHNow.current = headH;
+  const showHead = useRef<() => void>(() => undefined);
+  const scrollsUnder = phoneNow && !(screen === 'messages' && !(locked && !ui.booting));
+  const scrollsUnderNow = useRef(scrollsUnder);
+  scrollsUnderNow.current = scrollsUnder;
+
+  useLayoutEffect(() => {
+    const el = headRef.current;
+    if (!el || !phoneNow) return;
+    const measure = () => setHeadH(el.offsetHeight);
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [phoneNow]);
+
+  useEffect(() => {
+    const sc = scrollRef.current;
+    const head = headRef.current;
+    if (!sc || !head || !phoneNow) return;
+    let off = 0;
+    let last = sc.scrollTop;
+    let settle = 0;
+    const put = (v: number, smooth: boolean) => {
+      off = v;
+      head.style.transition = smooth && !REDUCED_MOTION ? `transform .24s ${CURVE}` : 'none';
+      head.style.transform = v ? `translate3d(0, ${-v}px, 0)` : '';
+    };
+    showHead.current = () => {
+      last = sc.scrollTop;
+      if (off) put(0, true);
+    };
+    const onScroll = () => {
+      const top = sc.scrollTop;
+      const d = top - last;
+      last = top;
+      const h = headHNow.current;
+      if (!scrollsUnderNow.current || top <= 0 || !h) {
+        if (off) put(0, true);
+        return;
+      }
+      put(Math.min(h, Math.max(0, off + d)), false);
+      window.clearTimeout(settle);
+      /* stopped halfway: all the way one way or the other */
+      settle = window.setTimeout(() => {
+        if (off > 0 && off < h) put(off > h / 2 && sc.scrollTop > h ? h : 0, true);
+      }, 140);
+    };
+    sc.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      sc.removeEventListener('scroll', onScroll);
+      window.clearTimeout(settle);
+      showHead.current = () => undefined;
+    };
+  }, [phoneNow]);
+
+  /* ---------- pull to refresh ----------
+     Pull the top of a list down and the wordmark writes itself into the gap,
+     stroke by stroke, as far as you have pulled. Let go past the line and the
+     list holds open while the server is asked again, the word writing and
+     rubbing itself out on a loop; then it all springs shut. */
+  const pullRef = useRef<HTMLDivElement>(null);
+  const pullBox = useRef<HTMLDivElement>(null);
+  const pullMark = useRef<SVGSVGElement | null>(null);
+  useEffect(() => {
+    const sc = scrollRef.current;
+    if (!sc || !phoneNow || REDUCED_MOTION) return;
+    const THRESH = 76;
+    const HOLD = 62;
+    const MAX = 150;
+    let y0: number | null = null;
+    let pulling = false;
+    let busy = false;
+    let loop = 0;
+    const sp = new Springs({ p: 0 }, ({ p }) => {
+      const wrap = pullRef.current;
+      const box = pullBox.current;
+      if (wrap) wrap.style.transform = p > 0.5 ? `translate3d(0, ${p}px, 0)` : '';
+      if (box) {
+        box.style.opacity = String(Math.min(1, p / 36));
+        box.style.transform = `translate3d(0, ${p / 2 - 30}px, 0)`;
+      }
+      if (!busy) traceLogo(pullMark.current, Math.min(1, p / THRESH));
+    }, { p: 0.5 });
+
+    const refresh = async () => {
+      busy = true;
+      sp.to({ p: HOLD }, SPRINGS.settle);
+      const began = performance.now();
+      const spin = (now: number) => {
+        traceLogo(pullMark.current, (((now - began) % 1500) / 1500) * 2);
+        loop = requestAnimationFrame(spin);
+      };
+      loop = requestAnimationFrame(spin);
+      await actions.refresh().catch(() => undefined);
+      /* long enough to be seen having happened */
+      const left = 900 - (performance.now() - began);
+      if (left > 0) await new Promise((ok) => window.setTimeout(ok, left));
+      cancelAnimationFrame(loop);
+      traceLogo(pullMark.current, 1);
+      sp.to({ p: 0 }, SPRINGS.settle, undefined, () => {
+        busy = false;
+      });
+    };
+
+    const start = (e: TouchEvent) => {
+      y0 = !busy && scrollsUnderNow.current && sc.scrollTop <= 0 && e.touches.length === 1 ? e.touches[0].clientY : null;
+      pulling = false;
+    };
+    const move = (e: TouchEvent) => {
+      if (y0 === null) return;
+      const dy = e.touches[0].clientY - y0;
+      if (!pulling) {
+        /* a scroll up the page, or a list that is not at its top, is not a pull */
+        if (dy < 0 || sc.scrollTop > 0) {
+          y0 = null;
+          return;
+        }
+        if (dy < 6) return;
+        pulling = true;
+        sp.stop();
+        showHead.current();
+      }
+      /* the page's own bounce would fight it */
+      e.preventDefault();
+      sp.set({ p: MAX * (1 - Math.exp(-Math.max(0, dy - 6) / 230)) });
+    };
+    const end = () => {
+      y0 = null;
+      if (!pulling) return;
+      pulling = false;
+      if (sp.v.p >= THRESH) void refresh();
+      else sp.to({ p: 0 }, SPRINGS.settle);
+    };
+    sc.addEventListener('touchstart', start, { passive: true });
+    sc.addEventListener('touchmove', move, { passive: false });
+    sc.addEventListener('touchend', end, { passive: true });
+    sc.addEventListener('touchcancel', end, { passive: true });
+    return () => {
+      sc.removeEventListener('touchstart', start);
+      sc.removeEventListener('touchmove', move);
+      sc.removeEventListener('touchend', end);
+      sc.removeEventListener('touchcancel', end);
+      cancelAnimationFrame(loop);
+      sp.stop();
+    };
+  }, [phoneNow, actions]);
+  useBackClose(ui.setupOpen, actions.closeSetup, 'setup');
 
   const phone = vw < 720;
   /* While booting, messages should lay out like messages — the skeleton draws
@@ -219,10 +383,44 @@ function Franker() {
             display: 'flex',
             flexDirection: 'column',
             overflow: 'hidden',
+            position: 'relative',
           }}
         >
-          {phone && <PhoneTopBar />}
-          <ScreenHeader />
+          {/* on a phone the headers float over the scroller, so they can slide
+              away with a scroll; on a desktop they simply sit above it */}
+          <div
+            ref={headRef}
+            style={
+              phone
+                ? { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 30, background: C.page, willChange: 'transform' }
+                : undefined
+            }
+          >
+            {phone && <PhoneTopBar />}
+            <ScreenHeader />
+          </div>
+
+          {/* where the pull draws the wordmark, under the header and over the gap it opens */}
+          {phone && (
+            <div
+              ref={pullBox}
+              aria-hidden="true"
+              style={{
+                position: 'absolute',
+                top: headH,
+                left: 0,
+                right: 0,
+                height: 60,
+                display: 'grid',
+                placeItems: 'center',
+                opacity: 0,
+                pointerEvents: 'none',
+                zIndex: 1,
+              }}
+            >
+              <Logo height={20} svgRef={(el) => (pullMark.current = el)} />
+            </div>
+          )}
 
           <div
             ref={scrollRef}
@@ -235,9 +433,19 @@ function Franker() {
               flexDirection: 'column',
               overflowY: wide ? 'hidden' : 'auto',
               overflowX: 'hidden',
-              paddingBottom: phone ? 58 : 0,
+              paddingTop: phone ? headH : 0,
+              /* the tab bar, and the home indicator under it on a phone that has one */
+              paddingBottom: phone ? 'calc(58px + env(safe-area-inset-bottom, 0px))' : 0,
             }}
           >
+            <div
+              ref={pullRef}
+              style={
+                screen === 'messages' && !blocked
+                  ? { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }
+                  : undefined
+              }
+            >
             {/* booting wins over locked: until the session resolves everybody
                 looks signed out, and a plate saying "sign in to see your
                 messages" is the wrong answer to "we are still asking" */}
@@ -265,6 +473,7 @@ function Franker() {
                 {screen === 'todo' && <TodoScreen />}
               </>
             )}
+            </div>
           </div>
         </main>
 

@@ -1,4 +1,5 @@
 import { Icon } from '@/components/icons/Icon';
+import { Logo } from '@/components/primitives/Logo';
 import { Avatar } from '@/components/primitives/Avatar';
 import type { Screen } from '@/data/types';
 import { PERSONAL, openTodoCount, unreadTotal, unseenCount } from '@/lib/derive';
@@ -67,12 +68,13 @@ export function NavRail({ compact, gap }: NavRailProps) {
           actions.go('feed');
         }}
       >
-        <img src="/logo-mark.png" alt="franker" style={{ display: label, height: 42, width: 'auto' }} />
-        <img
-          src="/logo-f.png"
-          alt="franker"
-          style={{ display: compact ? 'block' : 'none', height: 44, width: 44 }}
-        />
+        {/* the strokes themselves rather than a picture of them, written in
+            as the page arrives */}
+        {compact ? (
+          <Logo mark height={40} trace style={{ margin: '2px auto' }} />
+        ) : (
+          <Logo height={40} trace style={{ display: label }} />
+        )}
       </a>
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 2, marginTop: -6, flex: 'none' }}>

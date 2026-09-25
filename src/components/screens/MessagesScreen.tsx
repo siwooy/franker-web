@@ -10,6 +10,7 @@ import { pickFiles, putFile, putPicture, useFileUrl } from '@/lib/files';
 import { prepareImage, usePicture } from '@/lib/images';
 import { plural, since, url } from '@/lib/format';
 import { Hover } from '@/lib/hover';
+import { useBackClose } from '@/lib/backstack';
 import { arm, play, useArrival } from '@/lib/motion';
 import {
   clubById,
@@ -47,6 +48,8 @@ export function MessagesScreen({ phone }: { phone: boolean }) {
      already on screen, so the conversation just settles into place. */
   const listRef = useRef<HTMLDivElement>(null);
   const paneRef = useRef<HTMLDivElement>(null);
+  /* on a phone a chat is a screen of its own, and back returns to the list */
+  useBackClose(phone && !!active, actions.closeThread, 'thread');
   const was = useRef(active?.id);
   useLayoutEffect(() => {
     const before = was.current;
