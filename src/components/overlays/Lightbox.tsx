@@ -48,7 +48,7 @@ function cropFor(box: DOMRect, o: MediaOrigin): Crop {
     .split('/')[0]
     .trim()
     .split(/\s+/)
-    .map((r) => (parseFloat(r) || 0) / s);
+    .map((r) => parseFloat(r) || 0);
   while (radii.length < 4) radii.push(radii[radii.length % Math.max(1, radii.length)] || 0);
   return {
     x: o.rect.left + o.rect.width / 2 - (box.left + box.width / 2),
@@ -123,6 +123,7 @@ export function Lightbox() {
   const viewRef = useRef<HTMLDivElement>(null);
   const stripRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
+  const innerRef = useRef<HTMLDivElement | null>(null);
   const crop = useRef<Crop | null>(null);
   const gesture = useRef<Gesture | null>(null);
   const pointers = useRef(new Map<number, { x: number; y: number }>());
@@ -151,22 +152,50 @@ export function Lightbox() {
         const shade = shadeRef.current;
         if (strip) strip.style.transform = `translate3d(${v.px}px, 0, 0)`;
         if (shade) shade.style.opacity = String(clamp(v.shade, 0, 1));
-        if (!stage) return;
-        stage.style.transform = `translate3d(${v.x}px, ${v.y}px, 0) scale(${v.s})`;
-        stage.style.opacity = String(clamp(v.o, 0, 1));
-        const k = crop.current ? clamp(v.c, 0, 1) : 0;
+        const inner = innerRef.current;
+        if (!stage || !inner) return;
+        /* The crop to the thumbnail's shape is done with two transforms, not
+           a clip-path. The frame is scaled to the cropped box (unevenly, if
+           the thumbnail is a different shape from the picture) and clips with
+           overflow; the picture inside it is scaled by the inverse, so it
+           comes out evenly scaled by `s`. Both are handed to the compositor
+           as they are. A clip-path that changes every frame has to be painted
+           again every frame, and on a phone that was the stutter. */
+        const W = window.innerWidth;
+        const H = window.innerHeight;
         const g = crop.current;
-        stage.style.clipPath =
-          g && k > 0.001
-            ? `inset(${g.top * k}px ${g.right * k}px ${g.bottom * k}px ${g.left * k}px round ${g.radii
-                .map((r) => `${r * k}px`)
-                .join(' ')})`
+        const k = g ? clamp(v.c, 0, 1) : 0;
+        const L = g ? g.left * k : 0;
+        const T = g ? g.top * k : 0;
+        const rw = Math.max(1, W - L - (g ? g.right * k : 0));
+        const rh = Math.max(1, H - T - (g ? g.bottom * k : 0));
+        const sx = (v.s * rw) / W;
+        const sy = (v.s * rh) / H;
+        const tx = v.s * (L - W / 2) + W / 2 + v.x;
+        const ty = v.s * (T - H / 2) + H / 2 + v.y;
+        stage.style.willChange = 'transform';
+        inner.style.willChange = 'transform';
+        stage.style.transform = `translate3d(${tx}px, ${ty}px, 0) scale(${sx}, ${sy})`;
+        inner.style.transform =
+          k > 0.0005 ? `translate3d(${(-L * W) / rw}px, ${(-T * H) / rh}px, 0) scale(${W / rw}, ${H / rh})` : '';
+        stage.style.borderRadius =
+          g && k > 0.0005
+            ? `${g.radii.map((r) => `${(r * k) / sx}px`).join(' ')} / ${g.radii.map((r) => `${(r * k) / sy}px`).join(' ')}`
             : '';
+        stage.style.opacity = String(clamp(v.o, 0, 1));
       },
       { px: 1.5, x: 1, y: 1, s: 0.001, c: 0.002, o: 0.01, shade: 0.01 },
     );
   }
   const sp = springs.current;
+  /* At rest the picture drops its layer hint, so a zoomed picture is painted
+     again at the size it is shown instead of staying the blurred enlargement of
+     its full-screen self. */
+  sp.idle = () => {
+    if (gesture.current) return;
+    if (stageRef.current) stageRef.current.style.willChange = '';
+    if (innerRef.current) innerRef.current.style.willChange = '';
+  };
 
   const source = ui.lbList.length ? ui.lbList : mediaList(data);
   const count = source.length;
@@ -188,10 +217,9 @@ export function Lightbox() {
 
   /* the screen, and the size the current picture fills of it at scale 1 */
   const frame = () => {
-    const view = viewRef.current;
-    const W = view?.clientWidth || window.innerWidth;
-    const H = view?.clientHeight || window.innerHeight;
-    const img = stageRef.current?.querySelector('img');
+    const W = window.innerWidth;
+    const H = window.innerHeight;
+    const img = innerRef.current?.querySelector('img');
     const nw = img?.naturalWidth || W;
     const nh = img?.naturalHeight || H;
     const fit = Math.min(W / nw, H / nh);
@@ -246,9 +274,11 @@ export function Lightbox() {
     if (settleZoom) go({ x: 0, y: 0, s: 1 }, SPRINGS.zoom);
     go({ px: -dir * (W + GAP) }, SPRINGS.page, vel === undefined ? undefined : { px: vel }, () => {
       /* the picture leaving keeps no transform of its own */
-      if (stageRef.current) {
-        stageRef.current.style.transform = '';
-        stageRef.current.style.clipPath = '';
+      for (const el of [stageRef.current, innerRef.current]) {
+        if (!el) continue;
+        el.style.transform = '';
+        el.style.borderRadius = '';
+        el.style.willChange = '';
       }
       flushSync(() => actions.stepLightbox(dir, count));
       sp.set({ px: 0, x: 0, y: 0, s: 1, c: 0, o: 1 });
@@ -309,8 +339,26 @@ export function Lightbox() {
     const view = viewRef.current;
     if (!open || !view) return;
     const on = (e: globalThis.WheelEvent) => wheelNow.current(e);
+    /* Two fingers on a phone: `touch-action: none` should keep the browser
+       out of it, and Chrome listens. Safari also zooms the whole page on a
+       pinch unless the touch itself is refused, and then cancels the pointers
+       mid-gesture — which is the pinch that half worked. */
+    const hold = (e: TouchEvent) => {
+      if (e.touches.length > 1) e.preventDefault();
+    };
+    const refuse = (e: Event) => e.preventDefault();
     view.addEventListener('wheel', on, { passive: false });
-    return () => view.removeEventListener('wheel', on);
+    view.addEventListener('touchstart', hold, { passive: false });
+    view.addEventListener('touchmove', hold, { passive: false });
+    view.addEventListener('gesturestart', refuse, { passive: false });
+    view.addEventListener('gesturechange', refuse, { passive: false });
+    return () => {
+      view.removeEventListener('wheel', on);
+      view.removeEventListener('touchstart', hold);
+      view.removeEventListener('touchmove', hold);
+      view.removeEventListener('gesturestart', refuse);
+      view.removeEventListener('gesturechange', refuse);
+    };
   }, [open]);
 
   /* the pictures either side are fetched and decoded while this one is looked
@@ -338,10 +386,10 @@ export function Lightbox() {
 
   /* ---------------- the hand ---------------- */
 
-  const center = () => {
-    const r = viewRef.current?.getBoundingClientRect();
-    return { cx: (r?.left || 0) + (r?.width || window.innerWidth) / 2, cy: (r?.top || 0) + (r?.height || window.innerHeight) / 2 };
-  };
+  /* the viewer is fixed over the whole window, so its middle is the window's —
+     read without asking the layout, which a pinch would otherwise do every
+     time a finger moved */
+  const center = () => ({ cx: window.innerWidth / 2, cy: window.innerHeight / 2 });
 
   /** zoom to `s` keeping the point under (fx, fy) — screen coordinates — still */
   const zoomAt = (s: number, fx: number, fy: number, base: Pose) => {
@@ -402,6 +450,7 @@ export function Lightbox() {
     sp.stop();
     if (pointers.current.size === 2 && item.kind === 'photo') {
       const { d, mx, my } = spread();
+      if (sp.v.shade < 1) sp.set({ shade: 1 });
       const g = begin('pinch', mx, my);
       g.d0 = d;
       gesture.current = g;
@@ -532,6 +581,10 @@ export function Lightbox() {
       /* A flick carries a little way, then the edges catch it. A pan that was
          a pinch a moment ago may still be past the zoom limits: it comes back
          inside them around the finger. */
+      if (sp.v.s < 0.8) {
+        close({ x: vx, y: vy });
+        return;
+      }
       const s = clamp(sp.v.s, 1, MAX_ZOOM);
       const z = s === sp.v.s ? { x: sp.v.x, y: sp.v.y } : zoomAt(s, e.clientX, e.clientY, { ...sp.v });
       if (s <= 1.02) {
@@ -613,7 +666,7 @@ export function Lightbox() {
 
   const veil = (from: string) => `linear-gradient(${from}, rgba(0,0,0,.72), rgba(0,0,0,0))`;
   /* the chrome arrives a beat after the picture, so it is not in the way of the zoom */
-  const chromeIn = `frankerFadeIn .3s ${CURVE} .16s backwards`;
+  const chromeIn = `frankerFadeIn .2s ${CURVE} .06s backwards`;
   const hidden = bare || hush;
 
   return (
@@ -674,8 +727,18 @@ export function Lightbox() {
                       }
                     : undefined
                 }
-                style={{ position: 'absolute', inset: 0, willChange: d === 0 ? 'transform' : undefined }}
+                style={{ position: 'absolute', inset: 0, overflow: 'hidden', transformOrigin: '0 0' }}
               >
+                <div
+                  ref={
+                    d === 0
+                      ? (el) => {
+                          innerRef.current = el;
+                        }
+                      : undefined
+                  }
+                  style={{ position: 'absolute', inset: 0, transformOrigin: '0 0' }}
+                >
                 {it.kind === 'photo' ? (
                   <PhotoFill fileId={it.fileId} label={it.caption} fit="contain" size={d === 0 ? 'full' : 'feed'} />
                 ) : d === 0 ? (
@@ -685,6 +748,7 @@ export function Lightbox() {
                 ) : (
                   <VideoPoster fileId={it.fileId} label={it.caption} />
                 )}
+                </div>
               </div>
             </div>
           ))}
