@@ -20,17 +20,20 @@
 
 export type SpringConfig = { response: number; damping: number };
 
+/* Stiff. A photo viewer is something you flick through, and every one of
+   these used to leave you waiting on its last few pixels: the first set here
+   took the better part of a second to come to rest. */
 export const SPRINGS = {
-  /** opening out of a thumbnail: quick, with a small overshoot at full size */
-  open: { response: 0.38, damping: 0.7 },
-  /** back into a thumbnail: a touch firmer, so it lands rather than wobbles */
-  close: { response: 0.34, damping: 0.84 },
+  /** opening out of a thumbnail: fast, with a small overshoot at full size */
+  open: { response: 0.26, damping: 0.78 },
+  /** back into a thumbnail: firmer, so it lands rather than wobbles */
+  close: { response: 0.22, damping: 0.9 },
   /** settling back after a drag that was not far enough */
-  settle: { response: 0.32, damping: 0.8 },
+  settle: { response: 0.24, damping: 0.82 },
   /** zoom, pan and the snap back inside the edges */
-  zoom: { response: 0.3, damping: 0.86 },
+  zoom: { response: 0.22, damping: 0.9 },
   /** from one picture to the next */
-  page: { response: 0.26, damping: 1 },
+  page: { response: 0.2, damping: 1 },
 } satisfies Record<string, SpringConfig>;
 
 type Vals<K extends string> = Record<K, number>;
@@ -44,6 +47,8 @@ export class Springs<K extends string> {
   private frame = 0;
   private last = 0;
   private rest: (() => void) | null = null;
+  /** called whenever everything has come to rest, whoever set it moving */
+  idle: (() => void) | null = null;
 
   constructor(
     init: Vals<K>,
@@ -137,5 +142,6 @@ export class Springs<K extends string> {
     const done = this.rest;
     this.rest = null;
     done?.();
+    if (!this.moving.size) this.idle?.();
   };
 }

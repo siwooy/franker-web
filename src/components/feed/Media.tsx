@@ -124,7 +124,7 @@ export function PhotoFill({
           draggable={false}
           onLoad={(e) => {
             if (!fileId || painted === fileId) return;
-            if (!REDUCED_MOTION) e.currentTarget.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300, easing: CURVE });
+            if (!REDUCED_MOTION) e.currentTarget.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: CURVE });
             setPainted(fileId);
           }}
           style={{
