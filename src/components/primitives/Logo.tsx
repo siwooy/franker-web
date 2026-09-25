@@ -148,7 +148,7 @@ function weights(svg: SVGSVGElement, paths: SVGPathElement[]): number[] {
 
 /**
  * Write the logo to `p`: 0 is nothing, 1 is all of it, uncovered stroke by
- * stroke in order. Past 1 it rubs out again from the first stroke, gone at 2 —
+ * stroke in order. Past 1 it rubs out again from the last stroke back, gone at 2 —
  * the two halves of the loop a refresh spins.
  */
 export function traceLogo(svg: SVGSVGElement | null, p: number) {
@@ -161,8 +161,12 @@ export function traceLogo(svg: SVGSVGElement | null, p: number) {
   const q = erasing ? p - 1 : p;
   /* finished is the picture itself, not the brush strokes over it */
   if (whole) whole.style.opacity = !erasing && q >= 1 ? '1' : '0';
+  /* written from the first stroke; rubbed out from the last, each stroke
+     shrinking back from its end — eaten from the right */
+  const order = paths.map((_, i) => (erasing ? paths.length - 1 - i : i));
   let at = 0;
-  paths.forEach((path, i) => {
+  for (const i of order) {
+    const path = paths[i];
     const from = at / total;
     at += w[i];
     const to = at / total;
@@ -171,8 +175,8 @@ export function traceLogo(svg: SVGSVGElement | null, p: number) {
        round end would otherwise uncover a dot */
     const shown = erasing ? k < 0.999 : k > 0.001;
     path.style.opacity = shown ? '1' : '0';
-    path.style.strokeDashoffset = String(erasing ? -k : 1 - k);
-  });
+    path.style.strokeDashoffset = String(erasing ? k : 1 - k);
+  }
 }
 
 /** write it in once over `ms` */

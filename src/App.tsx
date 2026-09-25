@@ -25,7 +25,7 @@ import { Skeleton } from '@/components/shell/Skeleton';
 import { isLocked } from '@/lib/derive';
 import { useBackClose } from '@/lib/backstack';
 import { CURVE, DUR, REDUCED_MOTION, play, setScroller, takeBack, usePresence } from '@/lib/motion';
-import { SPRINGS, Springs } from '@/lib/spring';
+import { Springs } from '@/lib/spring';
 import { FrankerProvider, useFranker, type FrankerProps } from '@/state/store';
 import { C, FONT } from '@/styles/theme';
 
@@ -233,9 +233,12 @@ function Franker() {
   useEffect(() => {
     const sc = scrollRef.current;
     if (!sc || !phoneNow || REDUCED_MOTION) return;
-    const THRESH = 76;
-    const HOLD = 62;
-    const MAX = 150;
+    /* room to pull, and a spring with give in it: it should feel like jelly —
+       stretching further the harder you pull, wobbling as it settles */
+    const THRESH = 96;
+    const HOLD = 84;
+    const MAX = 250;
+    const JELLY = { response: 0.42, damping: 0.5 };
     let y0: number | null = null;
     let pulling = false;
     let busy = false;
@@ -258,7 +261,7 @@ function Franker() {
 
     const refresh = async () => {
       busy = true;
-      sp.to({ p: HOLD }, SPRINGS.settle);
+      sp.to({ p: HOLD }, JELLY);
       const began = performance.now();
       const spin = (now: number) => {
         traceLogo(headLogo.current, (((now - began) % 1500) / 1500) * 2);
@@ -271,7 +274,7 @@ function Franker() {
       if (left > 0) await new Promise((ok) => window.setTimeout(ok, left));
       cancelAnimationFrame(loop);
       traceLogo(headLogo.current, 1);
-      sp.to({ p: 0 }, SPRINGS.settle, undefined, () => {
+      sp.to({ p: 0 }, JELLY, undefined, () => {
         busy = false;
       });
     };
@@ -297,14 +300,14 @@ function Franker() {
       }
       /* the page's own bounce would fight it */
       e.preventDefault();
-      sp.set({ p: MAX * (1 - Math.exp(-Math.max(0, dy - 6) / 230)) });
+      sp.set({ p: MAX * (1 - Math.exp(-Math.max(0, dy - 6) / 330)) });
     };
     const end = () => {
       y0 = null;
       if (!pulling) return;
       pulling = false;
       if (sp.v.p >= THRESH) void refresh();
-      else sp.to({ p: 0 }, SPRINGS.settle);
+      else sp.to({ p: 0 }, JELLY);
     };
     sc.addEventListener('touchstart', start, { passive: true });
     sc.addEventListener('touchmove', move, { passive: false });
