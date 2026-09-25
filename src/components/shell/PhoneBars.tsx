@@ -1,64 +1,76 @@
 import { Icon } from '@/components/icons/Icon';
 import { Avatar } from '@/components/primitives/Avatar';
+import { Logo } from '@/components/primitives/Logo';
 import type { Screen } from '@/data/types';
 import { openTodoCount, unreadTotal, unseenCount } from '@/lib/derive';
-import { Hover } from '@/lib/hover';
+import { scrollToTop } from '@/lib/motion';
 import { me as meOf, useFranker } from '@/state/store';
-import { C, EASE, T } from '@/styles/theme';
+import { C, EASE } from '@/styles/theme';
 import { PHONE_NAV, activeNavKey } from './nav-model';
 
-/** phone only: avatar, mark, compose — pinned above the screen header */
+/* a 44px target around something drawn smaller */
+const TAP = {
+  width: 44,
+  height: 44,
+  display: 'grid',
+  placeItems: 'center',
+  border: 'none',
+  background: 'none',
+  padding: 0,
+  cursor: 'pointer',
+} as const;
+
+/**
+ * Phone only: you, the wordmark, and a pen. The whole word now, written in on
+ * arrival, where there used to be a lone "f" — the one place a phone shows the
+ * name at all. 50 tall rather than 57, with no rule of its own under it (the
+ * screen header below has one), and every control still a 44px target where
+ * what you see is smaller. It slides away with the screen header as you scroll
+ * down and comes back the moment you scroll up (App).
+ */
 export function PhoneTopBar() {
-  const { data, actions } = useFranker();
+  const { data, ui, actions } = useFranker();
   const me = meOf(data);
   return (
     <div
       style={{
-        position: 'sticky',
-        top: 0,
-        zIndex: 31,
-        display: 'flex',
+        display: 'grid',
+        gridTemplateColumns: '44px 1fr 44px',
         alignItems: 'center',
-        gap: 12,
-        padding: '11px 16px',
-        /* flat, not blurred: these bars only ever render on a phone, the veil
-           was 94% opaque anyway, and a backdrop-filter on a bar that is pinned
-           over a scrolling list is re-blurred every frame */
+        height: 50,
+        padding: '0 6px',
+        /* flat, not blurred: a backdrop-filter on a bar pinned over a
+           scrolling list is re-blurred every frame */
         background: C.page,
-        borderBottom: `1px solid ${C.hairline}`,
       }}
     >
-      <Avatar
-        name={me?.name || 'you'}
-        fileId={me?.avatarId}
-        size={34}
-        radius="12px 9px 13px 10px"
-        bg={C.ink}
-        onClick={actions.openMe}
-      />
-      <img src="/logo-f.png" alt="franker" style={{ height: 30, width: 30, margin: '0 auto' }} />
-      <Hover
-        as="button"
+      <button type="button" aria-label="you" onClick={actions.openMe} style={TAP}>
+        <Avatar name={me?.name || 'you'} fileId={me?.avatarId} size={32} radius="12px 9px 13px 10px" bg={C.ink} />
+      </button>
+      {/* a tap on the word goes home — or to the top, when home is where you are */}
+      <button
         type="button"
-        aria-label="post"
-        onClick={actions.goPost}
-        style={{
-          width: 34,
-          height: 34,
-          flex: 'none',
-          display: 'grid',
-          placeItems: 'center',
-          border: `1.5px solid ${C.ink}`,
-          background: 'none',
-          color: C.ink,
-          borderRadius: '12px 9px 13px 10px',
-          cursor: 'pointer',
-          transition: T,
-        }}
-        hoverStyle={{ background: C.ink, color: C.page }}
+        aria-label="franker"
+        onClick={() => (ui.screen === 'feed' ? scrollToTop() : actions.go('feed'))}
+        style={{ ...TAP, width: 'auto', justifySelf: 'center', padding: '0 10px' }}
       >
-        <Icon name="pen" size={18} stroke={2} />
-      </Hover>
+        <Logo height={22} trace />
+      </button>
+      <button type="button" aria-label="post" onClick={actions.goPost} style={TAP}>
+        <span
+          style={{
+            width: 32,
+            height: 32,
+            display: 'grid',
+            placeItems: 'center',
+            border: `1.5px solid ${C.ink}`,
+            color: C.ink,
+            borderRadius: '12px 9px 13px 10px',
+          }}
+        >
+          <Icon name="pen" size={17} stroke={2} />
+        </span>
+      </button>
     </div>
   );
 }
@@ -79,9 +91,11 @@ export function PhoneTabBar() {
         left: 0,
         right: 0,
         bottom: 0,
-        height: 58,
+        /* clear of the home indicator on a phone that has one */
+        height: 'calc(58px + env(safe-area-inset-bottom, 0px))',
+        paddingBottom: 'env(safe-area-inset-bottom, 0px)',
         display: 'flex',
-        alignItems: 'center',
+        alignItems: 'stretch',
         background: C.page,
         borderTop: `1px solid ${C.hairline}`,
       }}

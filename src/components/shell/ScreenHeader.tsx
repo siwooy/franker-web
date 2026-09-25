@@ -50,7 +50,20 @@ export function ScreenHeader() {
         borderBottom: `1px solid ${C.hairline}`,
       }}
     >
-      <div style={{ padding: phone ? '11px 13px 9px' : '18px 22px 14px', display: 'flex', alignItems: 'center', gap: phone ? 9 : 12 }}>
+      {/* On a phone the feed has no visible title — the wordmark is right
+          above — so its title row was twenty pixels of padding around nothing,
+          between the top bar and the tabs. It goes; the heading stays for
+          screen readers. */}
+      {phone && isFeed && <h1 style={SR_ONLY}>{title}</h1>}
+      <div
+        style={{
+          display: phone && isFeed ? 'none' : 'flex',
+          padding: phone ? (showBack ? '4px 12px 6px 4px' : '8px 14px 8px') : '18px 22px 14px',
+          alignItems: 'center',
+          gap: phone ? 4 : 12,
+          minHeight: phone ? 48 : undefined,
+        }}
+      >
         {showBack && (
           <Hover
             as="button"
@@ -60,8 +73,9 @@ export function ScreenHeader() {
               flex: 'none',
               display: 'grid',
               placeItems: 'center',
-              width: 36,
-              height: 36,
+              /* 44 to the thumb whatever the chrome around it */
+              width: phone ? 44 : 36,
+              height: phone ? 44 : 36,
               border: 'none',
               background: 'none',
               color: C.ink,
@@ -89,12 +103,24 @@ export function ScreenHeader() {
             style={
               isFeed
                 ? SR_ONLY
-                : { fontSize: phone ? 21 : 26, fontWeight: 800, margin: 0, letterSpacing: 'inherit' }
+                : { fontSize: phone ? 19 : 26, fontWeight: 800, margin: 0, letterSpacing: 'inherit', lineHeight: 1.2 }
             }
           >
             {title}
           </h1>
-          {!!sub && <div style={{ fontSize: phone ? 13 : 14, color: C.quietText, marginTop: 1 }}>{sub}</div>}
+          {!!sub && (
+            <div
+              style={{
+                fontSize: phone ? 12.5 : 14,
+                color: C.quietText,
+                marginTop: 1,
+                /* one line on a phone: a subtitle that wraps doubles the header */
+                ...(phone ? { whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } : {}),
+              }}
+            >
+              {sub}
+            </div>
+          )}
         </div>
       </div>
 

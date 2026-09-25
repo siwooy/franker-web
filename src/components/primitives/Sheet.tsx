@@ -1,4 +1,5 @@
 import { useEffect, useRef, type CSSProperties, type PointerEvent, type ReactNode } from 'react';
+import { useBackClose } from '@/lib/backstack';
 import { CURVE, REDUCED_MOTION, usePresence } from '@/lib/motion';
 import { useFranker } from '@/state/store';
 import { C } from '@/styles/theme';
@@ -37,6 +38,8 @@ export function Sheet({
   const { mounted, leaving } = usePresence(open, 260);
   const panel = useRef<HTMLDivElement>(null);
   const drag = useRef<{ y: number; t: number; dy: number } | null>(null);
+  /* the phone's back button puts it away */
+  useBackClose(open, onClose, 'sheet');
 
   useEffect(() => {
     if (!open) return;
