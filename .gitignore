@@ -29,3 +29,4 @@ infra/**/keys.tmp
 
 # security reports stay local
 .gstack/
+.wrangler/

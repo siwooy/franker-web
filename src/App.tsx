@@ -16,7 +16,7 @@ import { SettingsScreen } from '@/components/screens/SettingsScreen';
 import { SetupScreen } from '@/components/screens/SetupScreen';
 import { TodoScreen } from '@/components/screens/TodoScreen';
 import { SignedOut } from '@/components/primitives/SignedOut';
-import { Logo, traceLogo } from '@/components/primitives/Logo';
+import { traceLogo } from '@/components/primitives/Logo';
 import { NavRail, RAIL, RAIL_COMPACT } from '@/components/shell/NavRail';
 import { PhoneTabBar, PhoneTopBar } from '@/components/shell/PhoneBars';
 import { RightRail } from '@/components/shell/RightRail';
@@ -227,8 +227,9 @@ function Franker() {
      line and it holds open while the server is asked again, the logo writing
      and rubbing itself out on a loop; then it all springs shut. */
   const pullRef = useRef<HTMLDivElement>(null);
-  const pullBox = useRef<HTMLDivElement>(null);
-  const pullMark = useRef<SVGSVGElement | null>(null);
+  const headLogo = useRef<SVGSVGElement | null>(null);
+  const pullableNow = useRef(false);
+  pullableNow.current = phoneNow && screen === 'feed' && !ui.booting;
   useEffect(() => {
     const sc = scrollRef.current;
     if (!sc || !phoneNow || REDUCED_MOTION) return;
@@ -241,20 +242,16 @@ function Franker() {
     let loop = 0;
     const sp = new Springs({ p: 0 }, ({ p }) => {
       const wrap = pullRef.current;
-      const box = pullBox.current;
       const head = headRef.current;
-      /* the whole screen comes down, header and all, and the space opens above it */
-      const shift = p > 0.5 ? `translate3d(0, ${p}px, 0)` : '';
-      if (wrap) wrap.style.transform = shift;
+      /* the pull opens in two halves: one above the header, one between the
+         header and the list — the header travels half as far as the list */
+      if (wrap) wrap.style.transform = p > 0.5 ? `translate3d(0, ${p}px, 0)` : '';
       if (head) {
         head.style.transition = 'none';
-        head.style.transform = shift;
+        head.style.transform = p > 0.5 ? `translate3d(0, ${p / 2}px, 0)` : '';
       }
-      if (box) {
-        box.style.opacity = String(Math.min(1, p / 36));
-        box.style.transform = `translate3d(0, ${p / 2 - 30}px, 0)`;
-      }
-      if (!busy) traceLogo(pullMark.current, Math.min(1, p / THRESH));
+      /* and the logo already up there is the one that gets written */
+      if (!busy) traceLogo(headLogo.current, Math.min(1, p / THRESH));
     }, { p: 0.5 });
 
     const refresh = async () => {
@@ -262,7 +259,7 @@ function Franker() {
       sp.to({ p: HOLD }, SPRINGS.settle);
       const began = performance.now();
       const spin = (now: number) => {
-        traceLogo(pullMark.current, (((now - began) % 1500) / 1500) * 2);
+        traceLogo(headLogo.current, (((now - began) % 1500) / 1500) * 2);
         loop = requestAnimationFrame(spin);
       };
       loop = requestAnimationFrame(spin);
@@ -271,14 +268,15 @@ function Franker() {
       const left = 900 - (performance.now() - began);
       if (left > 0) await new Promise((ok) => window.setTimeout(ok, left));
       cancelAnimationFrame(loop);
-      traceLogo(pullMark.current, 1);
+      traceLogo(headLogo.current, 1);
       sp.to({ p: 0 }, SPRINGS.settle, undefined, () => {
         busy = false;
       });
     };
 
     const start = (e: TouchEvent) => {
-      y0 = !busy && scrollsUnderNow.current && sc.scrollTop <= 0 && e.touches.length === 1 ? e.touches[0].clientY : null;
+      /* the feed's, where the logo is */
+      y0 = !busy && pullableNow.current && sc.scrollTop <= 0 && e.touches.length === 1 ? e.touches[0].clientY : null;
       pulling = false;
     };
     const move = (e: TouchEvent) => {
@@ -404,31 +402,12 @@ function Franker() {
                 : undefined
             }
           >
-            {phone && <PhoneTopBar />}
+            {/* the bar with you, the logo and the pen belongs to the feed alone;
+                every other screen starts at its own title */}
+            {phone && screen === 'feed' && <PhoneTopBar logoRef={(el) => (headLogo.current = el)} />}
             <ScreenHeader />
           </div>
 
-          {/* where the pull writes the logo: the space that opens above the header */}
-          {phone && (
-            <div
-              ref={pullBox}
-              aria-hidden="true"
-              style={{
-                position: 'absolute',
-                top: 0,
-                left: 0,
-                right: 0,
-                height: 60,
-                display: 'grid',
-                placeItems: 'center',
-                opacity: 0,
-                pointerEvents: 'none',
-                zIndex: 1,
-              }}
-            >
-              <Logo height={26} svgRef={(el) => (pullMark.current = el)} />
-            </div>
-          )}
 
           <div
             ref={scrollRef}
