@@ -11,6 +11,8 @@ import { prepareImage, usePicture } from '@/lib/images';
 import { plural, since, url } from '@/lib/format';
 import { Hover } from '@/lib/hover';
 import { useBackClose } from '@/lib/backstack';
+import { firstLink } from '@/lib/links';
+import { LinkCard } from '@/components/feed/LinkCard';
 import { arm, play, useArrival } from '@/lib/motion';
 import {
   clubById,
@@ -811,6 +813,11 @@ function Bubble({ m, prev, multi, threadId }: { m: Message; prev?: Message; mult
           {!!m.text && (
             <div ref={textRef} style={{ fontSize: 15, lineHeight: 1.45, textWrap: 'pretty' }}>
               <RichText text={m.text} />
+            </div>
+          )}
+          {!!firstLink(m.text) && (
+            <div style={{ marginTop: 8, width: 'min(260px, 62vw)', maxWidth: '100%', color: C.ink }}>
+              <LinkCard url={firstLink(m.text)!} inset />
             </div>
           )}
         </div>

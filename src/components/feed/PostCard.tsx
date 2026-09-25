@@ -16,6 +16,8 @@ import { isMemberOf } from '@/lib/derive';
 import { arm, armMedia, closeSlot, pop, useArrival } from '@/lib/motion';
 import { C, EASE, T } from '@/styles/theme';
 import { KindBadge, PhotoFill, VideoStage } from './Media';
+import { LinkCard } from './LinkCard';
+import { firstLink } from '@/lib/links';
 
 export function PostCard({ post: p }: { post: Post }) {
   const { data, ui, actions, props, replyRef, vw } = useFranker();
@@ -35,7 +37,8 @@ export function PostCard({ post: p }: { post: Post }) {
   const clubName = club?.name || 'a club';
   const follows = data.follows.includes(p.clubId);
   const people = p.personIds.map((id) => personById(data, id)).filter(Boolean);
-  const mediaCount = p.items.filter((x) => x.kind === 'photo' || x.kind === 'video').length;
+  const media = p.items.filter(isMedia);
+  const mediaCount = media.length;
   const mediaHeight = narrow ? (mediaCount > 1 ? 160 : 205) : mediaCount > 1 ? 190 : 240;
   const my = data.meId || '';
   const liked = p.likes.includes(my);
@@ -420,9 +423,16 @@ export function PostCard({ post: p }: { post: Post }) {
           </div>
         )}
 
-        {p.items.map((it) => (
-          <ItemView key={it.id} post={p} it={it} mediaHeight={mediaHeight} />
-        ))}
+        {/* the first link written in the post, shown as what it points at —
+            unless the post already carries a link of its own */}
+        {!p.items.some((x) => x.kind === 'link') && !!firstLink(p.text) && <LinkCard url={firstLink(p.text)!} />}
+
+        {p.items.map((it) => {
+          if (media.length > 1 && isMedia(it)) {
+            return it.id === media[0].id ? <MediaStrip key="strip" post={p} items={media} narrow={narrow} bleed={detail ? 0 : pad} /> : null;
+          }
+          return <ItemView key={it.id} post={p} it={it} mediaHeight={mediaHeight} />;
+        })}
 
         {detail && (
           <div style={{ fontSize: 14, color: C.quietText, padding: '6px 0 2px' }}>{stamp(p.createdAt)}</div>
@@ -731,31 +741,89 @@ const actionBtn = {
   transition: T,
 } as const;
 
+/* ---------- photos and clips ---------- */
+
+const isMedia = (x: PostItem) => x.kind === 'photo' || x.kind === 'video';
+
+/** open the viewer on `it`, with the post's other photos and clips either side */
+function openMediaOf(p: Post, it: PostItem, e: MouseEvent, open: (list: MediaRef[], at: number) => void) {
+  const t = e.target as HTMLElement | null;
+  if (t?.closest?.('button, video')) return;
+  e.stopPropagation();
+  const list: MediaRef[] = p.items.filter(isMedia).map((x) => ({
+    itemId: x.id,
+    postId: p.id,
+    clubId: p.clubId,
+    kind: x.kind as 'photo' | 'video',
+    fileId: x.fileId,
+    caption: x.caption || '',
+  }));
+  const idx = list.findIndex((x) => x.itemId === it.id);
+  /* the picture opens out of this box, and closes back into it */
+  armMedia(it.id, e.currentTarget as HTMLElement);
+  open(list, idx < 0 ? 0 : idx);
+}
+
+/**
+ * Several photos and clips, side by side — the way Threads lays them out —
+ * instead of one stacked under the other down the card. Two share the width;
+ * three or more run off the right edge of the card in a strip you swipe
+ * sideways, each snapping into place, so the post stays one screen tall
+ * however many pictures it carries.
+ */
+function MediaStrip({ post: p, items, narrow, bleed }: { post: Post; items: PostItem[]; narrow: boolean; bleed: number }) {
+  const { actions } = useFranker();
+  const two = items.length === 2;
+  const height = narrow ? 236 : 280;
+  return (
+    <div
+      className="franker-strip"
+      style={{
+        display: 'flex',
+        gap: 6,
+        overflowX: two ? 'visible' : 'auto',
+        scrollSnapType: two ? undefined : 'x mandatory',
+        overscrollBehaviorX: 'contain',
+        /* out to the card's edge, so the next picture visibly carries on */
+        marginRight: two ? 0 : -bleed,
+        paddingRight: two ? 0 : bleed,
+        scrollPaddingLeft: 0,
+      }}
+    >
+      {items.map((it) => (
+        <div
+          key={it.id}
+          onClick={(e: MouseEvent) => openMediaOf(p, it, e, actions.openLightbox)}
+          data-media={it.id}
+          style={{
+            position: 'relative',
+            flex: two ? '1 1 0' : '0 0 calc((100% - 12px) / 2.3)',
+            minWidth: 0,
+            height,
+            border: `1.5px solid ${C.quiet}`,
+            borderRadius: '16px 12px 15px 13px',
+            overflow: 'hidden',
+            scrollSnapAlign: 'start',
+            cursor: it.kind === 'photo' ? 'zoom-in' : 'default',
+          }}
+        >
+          {it.kind === 'photo' ? <PhotoFill fileId={it.fileId} label={it.caption} /> : <VideoStage fileId={it.fileId} label={it.caption} />}
+          {it.kind === 'video' && (
+            <KindBadge kind="video" style={{ right: 10, bottom: 10, width: 28, height: 28, borderRadius: '10px 8px 11px 9px' }} />
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 /* ---------- one attachment ---------- */
 
 function ItemView({ post: p, it, mediaHeight }: { post: Post; it: PostItem; mediaHeight: number }) {
   const { data, actions } = useFranker();
 
   if (it.kind === 'photo' || it.kind === 'video') {
-    const openMedia = (e: MouseEvent) => {
-      const t = e.target as HTMLElement | null;
-      if (t?.closest?.('button, video')) return;
-      e.stopPropagation();
-      const list: MediaRef[] = p.items
-        .filter((x) => x.kind === 'photo' || x.kind === 'video')
-        .map((x) => ({
-          itemId: x.id,
-          postId: p.id,
-          clubId: p.clubId,
-          kind: x.kind as 'photo' | 'video',
-          fileId: x.fileId,
-          caption: x.caption || '',
-        }));
-      const idx = list.findIndex((x) => x.itemId === it.id);
-      /* the picture opens out of this box, and closes back into it */
-      armMedia(it.id, e.currentTarget as HTMLElement);
-      actions.openLightbox(list, idx < 0 ? 0 : idx);
-    };
+    const openMedia = (e: MouseEvent) => openMediaOf(p, it, e, actions.openLightbox);
 
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -877,6 +945,7 @@ function ItemView({ post: p, it, mediaHeight }: { post: Post; it: PostItem; medi
     // still shows what was typed, but as text nobody can click.
     const typed = it.url || '';
     const href = safeHref(typed);
+    if (href) return <LinkCard url={href} />;
     return (
       <Hover
         as={href ? 'a' : 'div'}
