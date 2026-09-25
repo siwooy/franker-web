@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { ID } from '@/data/types';
 import { backend } from './backend';
 import type { FilePurpose } from './backend/types';
+import { EDGE, shrinkTo } from './images';
 
 /* Every file the app touches goes through here. Which store answers — the
    device's IndexedDB or the server's buckets — is the backend's business. */
@@ -79,54 +80,20 @@ export function pickFiles(accept: string, multiple = false): Promise<File[]> {
 export const IMAGE_ACCEPT =
   'image/*,.jpg,.jpeg,.png,.webp,.gif,.heic,.heif,.avif,.bmp,.tif,.tiff';
 
-/** the longest edge a picture needs for a banner, an avatar or a post */
-const MAX_EDGE = 1800;
-
 /**
- * Shrink a picture before it goes up.
+ * Shrink a picture before it goes up: an avatar to `EDGE.avatar`, a banner to
+ * `EDGE.banner`. The work happens in lib/images, off the main thread.
  *
- * A photograph off a phone is 4 to 8 MB and four thousand pixels wide, and it
- * is about to be drawn into a box 640 across. Uploading the original costs the
- * person their data, costs the next reader theirs, and runs into the bucket's
- * size limit for no benefit anybody can see.
- *
- * Anything the browser cannot decode — heic, most obviously, which is what an
- * iPhone saves by default — comes back untouched rather than failing. That is
- * why the server's limit is still generous: this cannot help with the one
- * format that most needs it.
+ * A photograph off a phone is 4 to 8 MB and four thousand pixels wide, and an
+ * avatar is drawn at 34. Anything the browser cannot decode — heic, most
+ * obviously, which is what an iPhone saves by default — comes back untouched
+ * rather than failing, which is why the server's limit is still generous.
  */
-export async function shrinkImage(file: File, maxEdge = MAX_EDGE): Promise<File> {
-  if (!file.type.startsWith('image/') || file.type === 'image/gif') return file;
+export function shrinkImage(file: File, maxEdge: number = EDGE.banner): Promise<File> {
+  return shrinkTo(file, maxEdge);
+}
 
-  const src = URL.createObjectURL(file);
-  try {
-    const img = await new Promise<HTMLImageElement>((ok, no) => {
-      const el = new Image();
-      el.onload = () => ok(el);
-      el.onerror = () => no(new Error('cannot decode'));
-      el.src = src;
-    });
-
-    const edge = Math.max(img.naturalWidth, img.naturalHeight);
-    /* already small enough, and small enough on disk: leave it exactly as it is */
-    if (edge <= maxEdge && file.size <= 1_500_000) return file;
-
-    const scale = Math.min(1, maxEdge / edge);
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.round(img.naturalWidth * scale);
-    canvas.height = Math.round(img.naturalHeight * scale);
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return file;
-    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-
-    const blob = await new Promise<Blob | null>((ok) => canvas.toBlob(ok, 'image/jpeg', 0.86));
-    if (!blob || blob.size >= file.size) return file;
-    const name = file.name.replace(/\.[^.]+$/, '') + '.jpg';
-    return new File([blob], name, { type: 'image/jpeg' });
-  } catch {
-    /* undecodable here is not undecodable everywhere — send the original */
-    return file;
-  } finally {
-    URL.revokeObjectURL(src);
-  }
+/** a photo and its feed copy, stored together; see lib/images */
+export function putPicture(full: Blob, thumb: Blob | null, purpose: FilePurpose): Promise<ID> {
+  return backend.files.putPicture(full, thumb, purpose);
 }

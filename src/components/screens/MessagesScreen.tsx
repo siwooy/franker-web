@@ -6,7 +6,8 @@ import { Dropdown } from '@/components/primitives/Dropdown';
 import { RichText } from '@/components/primitives/RichText';
 import { useMentions } from '@/components/primitives/MentionBox';
 import type { Data, Message, Thread } from '@/data/types';
-import { pickFiles, putFile, useFileUrl } from '@/lib/files';
+import { pickFiles, putFile, putPicture, useFileUrl } from '@/lib/files';
+import { prepareImage, usePicture } from '@/lib/images';
 import { plural, since, url } from '@/lib/format';
 import { Hover } from '@/lib/hover';
 import { arm, play, useArrival } from '@/lib/motion';
@@ -818,7 +819,8 @@ function Bubble({ m, prev, multi, threadId }: { m: Message; prev?: Message; mult
 }
 
 function SharedThumb({ fileId }: { fileId: string }) {
-  const src = useFileUrl(fileId);
+  /* drawn 96 tall: a copy that size, not the post's full picture */
+  const src = usePicture(fileId, 480);
   return (
     <div
       style={{
@@ -835,9 +837,12 @@ function SharedThumb({ fileId }: { fileId: string }) {
 }
 
 function MessageAttachment({ media, mine }: { media: { fileId: string; name: string; mime: string }; mine: boolean }) {
-  const src = useFileUrl(media.fileId);
+  const picture = media.mime.startsWith('image/');
+  /* a picture is drawn at 190 by 126, so it is fetched about that size */
+  const small = usePicture(picture ? media.fileId : undefined, 480);
+  const src = useFileUrl(picture ? undefined : media.fileId);
 
-  if (media.mime.startsWith('image/')) {
+  if (picture) {
     return (
       <div
         role="img"
@@ -847,7 +852,7 @@ function MessageAttachment({ media, mine }: { media: { fileId: string; name: str
           height: 126,
           borderRadius: '12px 9px 11px 10px',
           background: C.quiet,
-          backgroundImage: url(src),
+          backgroundImage: url(small),
           backgroundSize: 'cover',
           backgroundPosition: 'center',
         }}
@@ -899,9 +904,11 @@ function ThreadComposer({ thread }: { thread: Thread }) {
   };
 
   const attach = async (accept: string) => {
-    const [file] = await pickFiles(accept);
-    if (!file) return;
-    const fileId = await putFile(file, 'dm');
+    const [picked] = await pickFiles(accept);
+    if (!picked) return;
+    const pic = picked.type.startsWith('image/') ? await prepareImage(picked) : null;
+    const file = pic ? pic.full : picked;
+    const fileId = pic ? await putPicture(pic.full, pic.thumb, 'dm') : await putFile(picked, 'dm');
     actions.stageMsg({ fileId, name: file.name, mime: file.type });
   };
 

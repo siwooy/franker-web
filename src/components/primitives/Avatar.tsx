@@ -1,6 +1,6 @@
 import type { CSSProperties, MouseEvent } from 'react';
 import type { ID } from '@/data/types';
-import { useFileUrl } from '@/lib/files';
+import { usePicture } from '@/lib/images';
 import { clubIni, ini, url } from '@/lib/format';
 import { C } from '@/styles/theme';
 
@@ -33,7 +33,10 @@ export function Avatar({
   onClick,
   style,
 }: AvatarProps) {
-  const src = useFileUrl(fileId);
+  /* drawn at 22 to 96 css pixels: a copy a few times that, never the upload.
+     Three sizes rather than one per size, so one copy serves every place a
+     face appears at about that size. */
+  const src = usePicture(fileId, size <= 48 ? 160 : size <= 120 ? 360 : 720);
   const label = club ? clubIni(name) : ini(name);
 
   return (

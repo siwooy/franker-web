@@ -44,6 +44,12 @@ export async function putBlob(blob: Blob): Promise<ID> {
   return id;
 }
 
+/** store a blob under an id the caller chose — a photo and its feed copy share a stem */
+export async function putBlobAs(id: ID, blob: Blob): Promise<ID> {
+  await tx('readwrite', (s) => s.put(blob, id));
+  return id;
+}
+
 export async function getBlob(id: ID): Promise<Blob | undefined> {
   return tx<Blob | undefined>('readonly', (s) => s.get(id));
 }

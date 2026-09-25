@@ -10,6 +10,7 @@ import { BANNER_PRESETS, Banner, BannerArt } from '@/components/primitives/Banne
 import type { ID, PostItem, ProfileTab } from '@/data/types';
 import { isAdminOf, pendingInvitesOf, pendingRequestsOf } from '@/lib/derive';
 import { IMAGE_ACCEPT, pickFiles, putFile, shrinkImage } from '@/lib/files';
+import { EDGE } from '@/lib/images';
 import {
   USERNAME_RULE,
   bytes,
@@ -141,7 +142,7 @@ export function ProfileScreen() {
     const [file] = await pickFiles(IMAGE_ACCEPT);
     if (!file) return;
     try {
-      const avatarId = await putFile(await shrinkImage(file), 'avatar');
+      const avatarId = await putFile(await shrinkImage(file, EDGE.avatar), 'avatar');
       if (isClub && club) actions.updateClub(club.id, { avatarId });
       else if (isMe) actions.saveProfile({ avatarId });
     } catch (err) {

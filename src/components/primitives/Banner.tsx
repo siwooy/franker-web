@@ -1,4 +1,4 @@
-import { useFileUrl } from '@/lib/files';
+import { usePicture } from '@/lib/images';
 import { url as cssUrl } from '@/lib/format';
 import { C } from '@/styles/theme';
 
@@ -141,7 +141,8 @@ export function Banner({
   preset?: string;
   height?: number;
 }) {
-  const src = useFileUrl(bannerId);
+  /* the column is 640 wide: a copy for twice that, not the photograph */
+  const src = usePicture(bannerId, 1280);
 
   return (
     <div

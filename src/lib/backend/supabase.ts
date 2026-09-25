@@ -2,6 +2,8 @@ import { createClient, type RealtimeChannel, type SupabaseClient } from '@supaba
 import { EMPTY_DATA, type Data, type ID, type Post } from '@/data/types';
 import { clearBlobs, getBlob, saveBlobAs } from '../blobstore';
 import { uid } from '../format';
+import { thumbOf } from '../variants';
+import { forgetMedia } from '../mediaCache';
 import { clearData, exportData, hasLocalData, loadData } from '../storage';
 import {
   BUCKET,
@@ -37,9 +39,18 @@ import {
 import type { Backend, FilePurpose, FileStore, ImportSummary, Writes } from './types';
 
 const POST_TO_KEY = 'franker.postTo';
-/** a signed url lasts an hour; hand out a fresh one a little before that */
-const SIGN_FOR = 3600;
-const RESIGN_AFTER = 50 * 60 * 1000;
+/* How long a signed url lasts. A post's pictures are readable by anyone
+   (0007), so a week costs nothing, and it means a reload finds every url it
+   needs already in hand instead of asking for each one again. A chat's
+   attachments keep the hour. */
+const SIGN_FOR: Record<string, number> = { media: 7 * 86400, 'dm-media': 3600 };
+const signFor = (bucket: string) => SIGN_FOR[bucket] ?? 3600;
+/** signed urls for post pictures, kept across reloads */
+const SIGNED_KEY = 'franker.signed.v1';
+/** whether the post bucket answers plain public urls (migration 0018), and since when */
+const PUBLIC_KEY = 'franker.mediaPublic.v1';
+/** a picture's path never changes — a new one gets a new name — so it can be cached forever */
+const IMMUTABLE = '31536000';
 /** PostgREST hands back at most this many rows per request */
 const PAGE = 1000;
 
@@ -244,6 +255,12 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
     me = null;
     mail = null;
     signed.clear();
+    try {
+      localStorage.removeItem(SIGNED_KEY);
+    } catch {
+      /* nothing kept */
+    }
+    forgetMedia();
     listen();
     refresh().catch(() => tell(EMPTY_DATA));
   }
@@ -262,8 +279,63 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
 
   /* ---------- files ---------- */
 
-  const signed = new Map<ID, { url: string; at: number }>();
+  /* A url for every picture on screen. Signing one used to be a round trip
+     per picture, made again on every reload; now the requests made in the
+     same moment go as one, and post pictures' urls are kept for their week. */
+  const signed = new Map<ID, { url: string; until: number }>();
   const signing = new Map<ID, Promise<string | null>>();
+  try {
+    const kept = JSON.parse(localStorage.getItem(SIGNED_KEY) || '[]') as [ID, { url: string; until: number }][];
+    for (const [id, v] of kept) if (v && v.until > Date.now()) signed.set(id, v);
+  } catch {
+    /* nothing usable kept */
+  }
+  let saving = 0;
+  function keepSigned() {
+    window.clearTimeout(saving);
+    saving = window.setTimeout(() => {
+      try {
+        /* only the post bucket's: a chat's urls are not left lying around */
+        const rows = [...signed].filter(([id]) => id.startsWith(BUCKET.post + '/')).slice(-800);
+        localStorage.setItem(SIGNED_KEY, JSON.stringify(rows));
+      } catch {
+        /* quota — they are only a head start */
+      }
+    }, 500);
+  }
+
+  /* If the post bucket has been made public (0018), its pictures need no
+     signing at all, and their urls are the same for everyone, every time —
+     which is what lets the storage CDN and the browser cache them. Asked once
+     and remembered for a few hours, so the code runs the same before and
+     after the migration. */
+  let mediaPublic: boolean | null = null;
+  try {
+    const was = JSON.parse(localStorage.getItem(PUBLIC_KEY) || 'null') as { v: boolean; at: number } | null;
+    if (was && Date.now() - was.at < 6 * 3600 * 1000) mediaPublic = was.v;
+  } catch {
+    /* ask again */
+  }
+  let probing: Promise<void> | null = null;
+  function probePublic(path: string): Promise<void> {
+    if (!probing) {
+      probing = fetch(publicUrl(BUCKET.post, path), { method: 'HEAD' })
+        .then((r) => {
+          mediaPublic = r.ok;
+        })
+        .catch(() => {
+          mediaPublic = false;
+        })
+        .then(() => {
+          try {
+            localStorage.setItem(PUBLIC_KEY, JSON.stringify({ v: mediaPublic, at: Date.now() }));
+          } catch {
+            /* ask again next time */
+          }
+        });
+    }
+    return probing;
+  }
 
   function publicUrl(bucket: string, path: string): string {
     return sb.storage.from(bucket).getPublicUrl(path).data.publicUrl;
@@ -273,26 +345,60 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
     const ref = parseFileRef(id);
     if (!ref) return null;
     if (ref.bucket === BUCKET.avatar) return publicUrl(ref.bucket, ref.path);
+    if (ref.bucket === BUCKET.post && mediaPublic) return publicUrl(ref.bucket, ref.path);
     const hit = signed.get(id);
-    return hit && Date.now() - hit.at < RESIGN_AFTER ? hit.url : null;
+    return hit && hit.until > Date.now() ? hit.url : null;
   }
 
-  function fileUrl(id: ID): Promise<string | null> {
-    const ready = urlSync(id);
-    if (ready) return Promise.resolve(ready);
+  /* every url asked for in the same frame is signed in one request per bucket */
+  const queue = new Map<string, Map<string, ((url: string | null) => void)[]>>();
+  let flushing = 0;
+  function flush() {
+    flushing = 0;
+    const jobs = [...queue];
+    queue.clear();
+    for (const [bucket, byPath] of jobs) {
+      const paths = [...byPath.keys()];
+      for (let i = 0; i < paths.length; i += 100) {
+        const chunk = paths.slice(i, i + 100);
+        const answer = (got: Map<string, string | null>) => {
+          for (const path of chunk) for (const done of byPath.get(path) || []) done(got.get(path) ?? null);
+        };
+        sb.storage
+          .from(bucket)
+          .createSignedUrls(chunk, signFor(bucket))
+          .then(({ data }) => answer(new Map((data || []).map((d) => [d.path || '', d.error ? null : d.signedUrl]))))
+          .catch(() => answer(new Map()));
+      }
+    }
+  }
+  function sign(bucket: string, path: string): Promise<string | null> {
+    return new Promise((resolve) => {
+      let byPath = queue.get(bucket);
+      if (!byPath) queue.set(bucket, (byPath = new Map()));
+      const list = byPath.get(path) || [];
+      list.push(resolve);
+      byPath.set(path, list);
+      if (!flushing) flushing = window.setTimeout(flush, 16);
+    });
+  }
+
+  async function fileUrl(id: ID): Promise<string | null> {
     const ref = parseFileRef(id);
-    if (!ref) return Promise.resolve(null);
+    if (!ref) return null;
+    if (ref.bucket === BUCKET.post && mediaPublic === null) await probePublic(ref.path);
+    const ready = urlSync(id);
+    if (ready) return ready;
     let inflight = signing.get(id);
     if (!inflight) {
-      inflight = sb.storage
-        .from(ref.bucket)
-        .createSignedUrl(ref.path, SIGN_FOR)
-        .then(({ data, error }) => {
-          if (error || !data?.signedUrl) return null;
-          signed.set(id, { url: data.signedUrl, at: Date.now() });
-          return data.signedUrl;
+      inflight = sign(ref.bucket, ref.path)
+        .then((url) => {
+          if (!url) return null;
+          /* handed out again until four fifths of the way through its life */
+          signed.set(id, { url, until: Date.now() + signFor(ref.bucket) * 800 });
+          keepSigned();
+          return url;
         })
-        .catch(() => null)
         .finally(() => signing.delete(id));
       signing.set(id, inflight);
     }
@@ -307,29 +413,47 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
     return sub ? sub.toLowerCase() : 'bin';
   }
 
+  async function upload(bucket: string, path: string, blob: Blob) {
+    const { error } = await sb.storage.from(bucket).upload(path, blob, {
+      contentType: blob.type || 'application/octet-stream',
+      cacheControl: IMMUTABLE,
+      upsert: false,
+    });
+    if (error) throw new Error(error.message);
+  }
+
   async function putFile(blob: Blob, purpose: FilePurpose): Promise<ID> {
     const owner = need();
     const bucket = BUCKET[purpose];
     /* "<auth.uid()>/<uuid>.<ext>" — the first segment is what every write
        policy checks; flattening it is what makes the upload fail */
     const path = `${owner}/${uid()}.${extOf(blob)}`;
-    const { error } = await sb.storage.from(bucket).upload(path, blob, {
-      contentType: blob.type || 'application/octet-stream',
-      upsert: false,
-    });
-    if (error) throw new Error(error.message);
+    await upload(bucket, path, blob);
+    return fileRef(bucket, path);
+  }
+
+  /* a photo and its feed copy: "<uid>/<uuid>_t.<ext>" beside "<uid>/<uuid>_thumb" */
+  async function putPicture(full: Blob, thumb: Blob | null, purpose: FilePurpose): Promise<ID> {
+    if (!thumb) return putFile(full, purpose);
+    const owner = need();
+    const bucket = BUCKET[purpose];
+    const stem = `${owner}/${uid()}`;
+    const path = `${stem}_t.${extOf(full)}`;
+    await Promise.all([upload(bucket, path, full), upload(bucket, `${stem}_thumb`, thumb)]);
     return fileRef(bucket, path);
   }
 
   const files: FileStore = {
     put: putFile,
+    putPicture,
     url: fileUrl,
     urlSync,
     remove: async (id) => {
       const ref = parseFileRef(id);
       if (!ref) return;
       signed.delete(id);
-      await sb.storage.from(ref.bucket).remove([ref.path]);
+      const thumb = storagePath(thumbOf(id) || undefined);
+      await sb.storage.from(ref.bucket).remove(thumb ? [ref.path, thumb] : [ref.path]);
     },
     blob: async (id) => {
       const ref = parseFileRef(id);
@@ -506,7 +630,10 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
     },
     deletePost: async (post) => {
       await run('post', sb.from('posts').delete().eq('id', post.id));
-      const paths = post.items.map((it) => storagePath(it.fileId)).filter((p): p is string => !!p);
+      /* each picture, and its feed copy where it has one */
+      const paths = post.items
+        .flatMap((it) => [storagePath(it.fileId), storagePath(thumbOf(it.fileId) || undefined)])
+        .filter((p): p is string => !!p);
       if (paths.length) await sb.storage.from(BUCKET.post).remove(paths);
     },
     setReaction: async (postId, kind, on, asClubId) => {

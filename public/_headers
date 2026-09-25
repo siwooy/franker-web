@@ -4,3 +4,8 @@
 /assets/*
   Access-Control-Allow-Origin: *
   Cache-Control: public, max-age=31536000, immutable
+
+# The service worker has to be fetched fresh, or a change to it waits on a
+# cache before any browser sees it.
+/sw.js
+  Cache-Control: no-cache

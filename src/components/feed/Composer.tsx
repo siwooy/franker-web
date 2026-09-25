@@ -5,7 +5,8 @@ import { Icon, type IconName } from '@/components/icons/Icon';
 import { Avatar } from '@/components/primitives/Avatar';
 import { Btn, EmptyCard, TextButton } from '@/components/primitives/Controls';
 import type { ItemKind, PostItem } from '@/data/types';
-import { pickFiles, putFile } from '@/lib/files';
+import { pickFiles, putFile, putPicture } from '@/lib/files';
+import { prepareImage } from '@/lib/images';
 import { bytes, fileKind, logStamp, names, safeHref, uid } from '@/lib/format';
 import { Hover } from '@/lib/hover';
 import { isMemberOf } from '@/lib/derive';
@@ -118,9 +119,13 @@ export function Composer() {
   }
 
   const attachFile = async (kind: ItemKind, accept: string) => {
-    const [file] = await pickFiles(accept);
-    if (!file) return;
-    const fileId = await putFile(file, 'post');
+    const [picked] = await pickFiles(accept);
+    if (!picked) return;
+    /* a photo goes up at the size anybody will look at it, with a smaller
+       copy for the feed — not as the eight megabytes the phone saved */
+    const pic = kind === 'photo' ? await prepareImage(picked) : null;
+    const file = pic ? pic.full : picked;
+    const fileId = pic ? await putPicture(pic.full, pic.thumb, 'post') : await putFile(picked, 'post');
     actions.addAttachment({
       id: uid(),
       kind,
