@@ -24,13 +24,19 @@ export const NAV: NavEntry[] = [
   { key: 'you', label: 'you', icon: 'person', radius: '12px 9px 13px 10px' },
 ];
 
-/** the phone tab bar: five targets, the way x lays its own out; "you" is the avatar up top */
+/**
+ * The phone tab bar: five targets. Clubs is not one of them — explore finds
+ * clubs as well as everything else — and the last is you, drawn as your own
+ * face, the way every social app ends its bar. The top bar that used to hold
+ * your picture only shows on the feed now, so this is the way to your page
+ * from anywhere.
+ */
 export const PHONE_NAV: NavEntry[] = [
   { key: 'feed', label: 'feed', icon: 'feed', radius: '13px 10px 12px 11px' },
   { key: 'explore', label: 'explore', icon: 'search', radius: '13px 10px 12px 11px' },
-  { key: 'clubs', label: 'clubs', icon: 'personPlus', radius: '13px 10px 12px 11px' },
   { key: 'notifications', label: 'notifications', icon: 'bell', radius: '13px 10px 12px 11px' },
   { key: 'messages', label: 'messages', icon: 'reply', radius: '13px 10px 12px 11px' },
+  { key: 'you', label: 'you', icon: 'person', radius: '13px 10px 12px 11px' },
 ];
 
 /**

@@ -6,6 +6,8 @@ import { PostCard } from '@/components/feed/PostCard';
 import { Avatar } from '@/components/primitives/Avatar';
 import { EmptyCard } from '@/components/primitives/Controls';
 import { Count } from '@/components/primitives/Count';
+import { LinkCard } from '@/components/feed/LinkCard';
+import { firstLink } from '@/lib/links';
 import { isAdminOf } from '@/lib/derive';
 import { since } from '@/lib/format';
 import { Hover } from '@/lib/hover';
@@ -193,6 +195,11 @@ function Said({ post, comment: k, inset }: { post: Post; comment: Comment; inset
         <div ref={textRef} style={{ fontSize: 16, lineHeight: 1.5, marginTop: 3, textWrap: 'pretty' }}>
           <RichText text={k.text} />
         </div>
+        {!!firstLink(k.text) && (
+          <div style={{ marginTop: 8 }}>
+            <LinkCard url={firstLink(k.text)!} inset />
+          </div>
+        )}
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 18, marginTop: 9 }}>
           <CommentAction

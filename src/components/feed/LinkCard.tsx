@@ -1,7 +1,13 @@
 import { useRef, useState, type MouseEvent } from 'react';
 import { Icon } from '@/components/icons/Icon';
 import { useNear } from '@/lib/images';
-import { embedOf, hostOf, usePreview, type Embed } from '@/lib/links';
+import { Avatar } from '@/components/primitives/Avatar';
+import type { Post } from '@/data/types';
+import { since } from '@/lib/format';
+import { embedOf, homePath, hostOf, usePreview, type Embed } from '@/lib/links';
+import { routeOf } from '@/lib/route';
+import { clubById, personById, useFranker } from '@/state/store';
+import { PhotoFill } from './Media';
 import { CURVE } from '@/lib/motion';
 import { C } from '@/styles/theme';
 
@@ -20,11 +26,21 @@ import { C } from '@/styles/theme';
  * description.
  */
 export function LinkCard({ url, inset = false }: { url: string; inset?: boolean }) {
+  const { data } = useFranker();
   const box = useRef<HTMLDivElement>(null);
+  /* a link into franker is shown as the thing itself — the post, the person,
+     the club — from what is already loaded, with nothing to fetch */
+  const path = homePath(url);
+  const route = path ? routeOf(path, data) : null;
+  const quoted = route?.screen === 'post' ? data.posts.find((p) => p.id === route.openPost) : undefined;
+  const who = route?.screen === 'profile' ? route : null;
   const near = useNear(box);
-  const embed = embedOf(url);
-  const preview = usePreview(url, near);
+  const embed = path ? null : embedOf(url);
+  const preview = usePreview(path ? undefined : url, near);
   const stop = (e: MouseEvent) => e.stopPropagation();
+
+  if (quoted) return <QuotedPost post={quoted} inset={inset} />;
+  if (who?.profileOf) return <Someone id={who.profileOf} club={who.profileKind === 'club'} inset={inset} />;
 
   return (
     <div ref={box} onClick={stop} style={{ minWidth: 0 }}>
@@ -282,5 +298,119 @@ function Player({
         </button>
       )}
     </div>
+  );
+}
+
+/** a franker post, quoted where its link was pasted */
+function QuotedPost({ post: p, inset }: { post: Post; inset: boolean }) {
+  const { data, actions } = useFranker();
+  const club = clubById(data, p.clubId);
+  const author = personById(data, p.personIds[0]);
+  const pic = p.items.find((x) => x.kind === 'photo' && x.fileId);
+  return (
+    <button
+      type="button"
+      onClick={(e: MouseEvent) => {
+        e.stopPropagation();
+        actions.openPost(p.id);
+      }}
+      style={{
+        display: 'flex',
+        gap: 11,
+        width: '100%',
+        textAlign: 'left',
+        border: `1.5px solid ${C.quiet}`,
+        borderRadius: '15px 11px 14px 12px',
+        background: C.tint2,
+        color: C.ink,
+        padding: inset ? '9px 10px' : '11px 13px',
+        fontFamily: 'inherit',
+        cursor: 'pointer',
+      }}
+    >
+      <span style={{ minWidth: 0, flex: 1, display: 'block' }}>
+        <span style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+          <Avatar name={club?.name || ''} club fileId={club?.avatarId} size={20} radius="8px 6px 9px 7px" />
+          <span style={{ fontSize: 13.5, fontWeight: 800, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+            {club?.name || 'a club'}
+          </span>
+          <span style={{ fontSize: 12.5, color: C.quietText, whiteSpace: 'nowrap' }}>
+            {author ? `${author.name} · ` : ''}
+            {since(p.createdAt)}
+          </span>
+        </span>
+        {!!p.text && (
+          <span
+            style={{
+              marginTop: 5,
+              fontSize: inset ? 13.5 : 14.5,
+              lineHeight: 1.4,
+              display: '-webkit-box',
+              WebkitLineClamp: 3,
+              WebkitBoxOrient: 'vertical',
+              overflow: 'hidden',
+            }}
+          >
+            {p.text}
+          </span>
+        )}
+      </span>
+      {pic && (
+        <span
+          style={{
+            position: 'relative',
+            flex: 'none',
+            width: inset ? 54 : 70,
+            height: inset ? 54 : 70,
+            borderRadius: '12px 9px 11px 10px',
+            overflow: 'hidden',
+          }}
+        >
+          <PhotoFill fileId={pic.fileId} />
+        </span>
+      )}
+    </button>
+  );
+}
+
+/** a person or a club, where a link to their page was pasted */
+function Someone({ id, club, inset }: { id: string; club: boolean; inset: boolean }) {
+  const { data, actions } = useFranker();
+  const c = club ? clubById(data, id) : undefined;
+  const p = club ? undefined : personById(data, id);
+  const name = c?.name || p?.name || '';
+  const handle = c?.handle || p?.handle || '';
+  return (
+    <button
+      type="button"
+      onClick={(e: MouseEvent) => {
+        e.stopPropagation();
+        actions.openProfile(id, club);
+      }}
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        gap: 11,
+        width: '100%',
+        minHeight: 44,
+        textAlign: 'left',
+        border: `1.5px solid ${C.quiet}`,
+        borderRadius: '15px 11px 14px 12px',
+        background: C.tint2,
+        color: C.ink,
+        padding: inset ? '8px 10px' : '10px 13px',
+        fontFamily: 'inherit',
+        cursor: 'pointer',
+      }}
+    >
+      <Avatar name={name} club={club} fileId={c?.avatarId || p?.avatarId} size={inset ? 30 : 36} radius="12px 9px 13px 10px" />
+      <span style={{ minWidth: 0 }}>
+        <span style={{ display: 'block', fontSize: 14.5, fontWeight: 800 }}>{name}</span>
+        <span style={{ display: 'block', fontSize: 12.5, color: C.quietText }}>
+          {handle}
+          {club ? ` · ${c?.memberIds.length || 0} members` : p?.role ? ` · ${p.role}` : ''}
+        </span>
+      </span>
+    </button>
   );
 }

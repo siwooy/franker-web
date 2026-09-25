@@ -1,5 +1,6 @@
 import type { CSSProperties, MouseEvent } from 'react';
-import { splitLinks, shortLink } from '@/lib/links';
+import { homePath, splitLinks, shortLink } from '@/lib/links';
+import { routeOf } from '@/lib/route';
 import { splitMentions } from '@/lib/mentions';
 import { Hover } from '@/lib/hover';
 import { useFranker } from '@/state/store';
@@ -28,7 +29,17 @@ export function RichText({ text, style }: { text: string; style?: CSSProperties 
             target="_blank"
             rel="noopener noreferrer nofollow"
             title={run.href}
-            onClick={(e: MouseEvent) => e.stopPropagation()}
+            onClick={(e: MouseEvent) => {
+              e.stopPropagation();
+              /* a link into franker opens here, not in another tab */
+              const path = homePath(run.href!);
+              const to = path ? routeOf(path, data) : null;
+              if (!to) return;
+              e.preventDefault();
+              if (to.screen === 'post' && to.openPost) actions.openPost(to.openPost);
+              else if (to.screen === 'profile' && to.profileOf) actions.openProfile(to.profileOf, to.profileKind === 'club');
+              else if (to.screen) actions.go(to.screen);
+            }}
             style={{
               color: 'inherit',
               fontWeight: 700,
