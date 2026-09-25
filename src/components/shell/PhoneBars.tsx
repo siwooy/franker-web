@@ -28,7 +28,7 @@ const TAP = {
  * what you see is smaller. It slides away with the screen header as you scroll
  * down and comes back the moment you scroll up (App).
  */
-export function PhoneTopBar() {
+export function PhoneTopBar({ logoRef }: { logoRef?: (el: SVGSVGElement | null) => void }) {
   const { data, ui, actions } = useFranker();
   const me = meOf(data);
   return (
@@ -54,7 +54,7 @@ export function PhoneTopBar() {
         onClick={() => (ui.screen === 'feed' ? scrollToTop() : actions.go('feed'))}
         style={{ ...TAP, width: 'auto', justifySelf: 'center', padding: '0 10px' }}
       >
-        <Logo height={32} trace />
+        <Logo height={32} trace svgRef={logoRef} />
       </button>
       <button type="button" aria-label="post" onClick={actions.goPost} style={TAP}>
         <span
