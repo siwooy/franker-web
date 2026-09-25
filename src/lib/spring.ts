@@ -24,10 +24,10 @@ export type SpringConfig = { response: number; damping: number };
    these used to leave you waiting on its last few pixels: the first set here
    took the better part of a second to come to rest. */
 export const SPRINGS = {
-  /** opening out of a thumbnail: fast, with a small overshoot at full size */
-  open: { response: 0.26, damping: 0.78 },
-  /** back into a thumbnail: firmer, so it lands rather than wobbles */
-  close: { response: 0.22, damping: 0.9 },
+  /** opening out of a thumbnail: fast and dead straight — no overshoot at full size */
+  open: { response: 0.24, damping: 1 },
+  /** back into a thumbnail: thrown home, landing with a bounce */
+  close: { response: 0.3, damping: 0.66 },
   /** settling back after a drag that was not far enough */
   settle: { response: 0.24, damping: 0.82 },
   /** zoom, pan and the snap back inside the edges */
