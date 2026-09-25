@@ -1,0 +1,141 @@
+/**
+ * Springs, for the things a finger throws.
+ *
+ * A curve and a duration can say where something goes and how long it takes,
+ * but not how fast it was already moving when a thumb let go of it — so a
+ * flicked picture would stop dead and start again on the curve's own schedule.
+ * A spring starts from the velocity it is handed and settles on its own time:
+ * thrown hard, it arrives fast and overshoots a little; let go gently, it
+ * eases in. It can also be grabbed again halfway and simply carries on from
+ * wherever it is. That is most of what makes a native photo viewer feel the
+ * way it does.
+ *
+ * Described the way iOS describes them: `response` is roughly how long one
+ * swing takes, in seconds, and `damping` is how much of the bounce is taken
+ * out — 1 settles without overshooting, lower bounces more.
+ *
+ * Several values move together (a picture's x, y, scale and crop), each with
+ * its own velocity, and the whole set is written out once per frame.
+ */
+
+export type SpringConfig = { response: number; damping: number };
+
+export const SPRINGS = {
+  /** opening out of a thumbnail: quick, with a small overshoot at full size */
+  open: { response: 0.38, damping: 0.7 },
+  /** back into a thumbnail: a touch firmer, so it lands rather than wobbles */
+  close: { response: 0.34, damping: 0.84 },
+  /** settling back after a drag that was not far enough */
+  settle: { response: 0.32, damping: 0.8 },
+  /** zoom, pan and the snap back inside the edges */
+  zoom: { response: 0.3, damping: 0.86 },
+  /** from one picture to the next */
+  page: { response: 0.26, damping: 1 },
+} satisfies Record<string, SpringConfig>;
+
+type Vals<K extends string> = Record<K, number>;
+
+export class Springs<K extends string> {
+  readonly v: Vals<K>;
+  readonly vel: Vals<K>;
+  private target: Vals<K>;
+  private cfg: Partial<Record<K, SpringConfig>> = {};
+  private moving = new Set<K>();
+  private frame = 0;
+  private last = 0;
+  private rest: (() => void) | null = null;
+
+  constructor(
+    init: Vals<K>,
+    private readonly write: (v: Vals<K>) => void,
+    /** how close is at rest, per value: a pixel for positions, a thousandth for a scale */
+    private readonly eps: Partial<Record<K, number>> = {},
+  ) {
+    this.v = { ...init };
+    this.target = { ...init };
+    this.vel = Object.fromEntries(Object.keys(init).map((k) => [k, 0])) as Vals<K>;
+  }
+
+  /** jump there, no motion; whatever was springing toward it stops */
+  set(vals: Partial<Vals<K>>, velocity?: Partial<Vals<K>>) {
+    for (const k in vals) {
+      const key = k as K;
+      this.v[key] = vals[key]!;
+      this.target[key] = vals[key]!;
+      this.vel[key] = velocity?.[key] ?? 0;
+      this.moving.delete(key);
+    }
+    this.write(this.v);
+  }
+
+  /**
+   * Spring the given values to their targets. `velocity` is in units per
+   * second — what a gesture was doing when it let go. `onRest` runs once,
+   * when everything that was set moving has come to rest; starting another
+   * spring before then replaces it.
+   */
+  to(targets: Partial<Vals<K>>, cfg: SpringConfig, velocity?: Partial<Vals<K>>, onRest?: () => void) {
+    for (const k in targets) {
+      const key = k as K;
+      this.target[key] = targets[key]!;
+      this.cfg[key] = cfg;
+      if (velocity && velocity[key] !== undefined) this.vel[key] = velocity[key]!;
+      this.moving.add(key);
+    }
+    this.rest = onRest || null;
+    if (!this.frame) {
+      this.last = performance.now();
+      this.frame = requestAnimationFrame(this.tick);
+    }
+  }
+
+  stop() {
+    cancelAnimationFrame(this.frame);
+    this.frame = 0;
+    this.moving.clear();
+    this.rest = null;
+    for (const k in this.vel) this.vel[k as K] = 0;
+  }
+
+  get busy(): boolean {
+    return this.moving.size > 0;
+  }
+
+  private tick = (now: number) => {
+    /* a frame late is a frame late; a tab that was hidden for a minute is not
+       sixty seconds of physics to catch up on */
+    const dt = Math.min(0.064, Math.max(0.001, (now - this.last) / 1000));
+    this.last = now;
+    const steps = Math.ceil(dt / 0.004);
+    const h = dt / steps;
+    for (const key of this.moving) {
+      const { response, damping } = this.cfg[key]!;
+      const k = (2 * Math.PI / response) ** 2;
+      const c = (4 * Math.PI * damping) / response;
+      let x = this.v[key];
+      let v = this.vel[key];
+      const t = this.target[key];
+      for (let i = 0; i < steps; i++) {
+        v += (-k * (x - t) - c * v) * h;
+        x += v * h;
+      }
+      const e = this.eps[key] ?? 0.5;
+      if (Math.abs(x - t) < e && Math.abs(v) < e * 10) {
+        x = t;
+        v = 0;
+        this.moving.delete(key);
+      }
+      this.v[key] = x;
+      this.vel[key] = v;
+    }
+    this.write(this.v);
+    if (this.moving.size) {
+      this.frame = requestAnimationFrame(this.tick);
+      return;
+    }
+    this.frame = 0;
+    const done = this.rest;
+    this.rest = null;
+    done?.();
+  };
+}

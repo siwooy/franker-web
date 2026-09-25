@@ -1,13 +1,15 @@
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent } from 'react';
 import { flushSync } from 'react-dom';
 import { Icon } from '@/components/icons/Icon';
-import { PhotoFill, VideoStage } from '@/components/feed/Media';
+import { PhotoFill, VideoPoster, VideoStage } from '@/components/feed/Media';
 import { Avatar } from '@/components/primitives/Avatar';
 import { Count } from '@/components/primitives/Count';
+import type { MediaRef } from '@/data/types';
 import { names, since } from '@/lib/format';
 import { Hover } from '@/lib/hover';
 import { EDGE, picture, warmFull } from '@/lib/images';
-import { CURVE, REDUCED_MOTION, findMedia, play, pop, takeMedia, type MediaOrigin } from '@/lib/motion';
+import { CURVE, REDUCED_MOTION, findMedia, hideMedia, pop, takeMedia, type MediaOrigin } from '@/lib/motion';
+import { SPRINGS, Springs, type SpringConfig } from '@/lib/spring';
 import { clubById, mediaList, personById, useFranker } from '@/state/store';
 import { C, EASE } from '@/styles/theme';
 
@@ -15,184 +17,308 @@ import { C, EASE } from '@/styles/theme';
 const ON_BLACK = C.page;
 const ON_BLACK_QUIET = 'rgba(233,233,233,.66)';
 
-/** the whole picture, unclipped — where every zoom ends */
-const FULL = 'inset(0px 0px 0px 0px round 0px 0px 0px 0px)';
+/** the black between one picture and the next while you swipe */
+const GAP = 24;
+/** how far in a picture will go, as a multiple of fitting the screen */
+const MAX_ZOOM = 4;
+/** where a double tap takes it */
+const TAP_ZOOM = 2.5;
+
+type Crop = { x: number; y: number; s: number; top: number; right: number; bottom: number; left: number; radii: number[] };
 
 /**
  * Where a picture drawn `contain` inside `box` would sit if it were instead the
- * thumbnail at `o` — the transform that puts it there and the clip that crops
- * it to the thumbnail's `cover`. Played forwards it is the picture growing out
- * of the thumbnail; backwards, shrinking into it.
+ * thumbnail at `o`: the translate and scale that put it there, and the insets
+ * that crop it to the thumbnail's `cover`. At crop 1 the picture is the
+ * thumbnail; at crop 0, with no transform, it is the full screen.
  */
-function fromThumb(box: DOMRect, o: MediaOrigin) {
+function cropFor(box: DOMRect, o: MediaOrigin): Crop {
   const fit = Math.min(box.width / o.nw, box.height / o.nh);
   const w = o.nw * fit;
   const h = o.nh * fit;
-  const x = (box.width - w) / 2;
-  const y = (box.height - h) / 2;
+  const fx = (box.width - w) / 2;
+  const fy = (box.height - h) / 2;
   /* cover: scaled until the thumbnail is filled, the overflow clipped away */
   const s = Math.max(o.rect.width / w, o.rect.height / h);
-  const tx = o.rect.left + o.rect.width / 2 - (box.left + box.width / 2);
-  const ty = o.rect.top + o.rect.height / 2 - (box.top + box.height / 2);
   const vw = o.rect.width / s;
   const vh = o.rect.height / s;
-  const top = y + (h - vh) / 2;
-  const left = x + (w - vw) / 2;
+  const top = fy + (h - vh) / 2;
+  const left = fx + (w - vw) / 2;
   const radii = (o.radius || '0px')
     .split('/')[0]
     .trim()
     .split(/\s+/)
-    .map((r) => `${((parseFloat(r) || 0) / s).toFixed(2)}px`);
-  while (radii.length < 4) radii.push(radii[radii.length % Math.max(1, radii.length)] || '0px');
+    .map((r) => (parseFloat(r) || 0) / s);
+  while (radii.length < 4) radii.push(radii[radii.length % Math.max(1, radii.length)] || 0);
   return {
-    transform: `translate(${tx}px, ${ty}px) scale(${s})`,
-    clipPath: `inset(${top}px ${box.width - left - vw}px ${box.height - top - vh}px ${left}px round ${radii.slice(0, 4).join(' ')})`,
+    x: o.rect.left + o.rect.width / 2 - (box.left + box.width / 2),
+    y: o.rect.top + o.rect.height / 2 - (box.top + box.height / 2),
+    s,
+    top,
+    right: box.width - left - vw,
+    bottom: box.height - top - vh,
+    left,
+    radii: radii.slice(0, 4),
   };
 }
 
+/** past an edge, a drag gives a third as much — the rubber band */
+const band = (v: number, max: number) => {
+  const a = Math.abs(v);
+  return a <= max ? v : Math.sign(v) * (max + (a - max) * 0.35);
+};
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+
+type Pose = { px: number; x: number; y: number; s: number; c: number; o: number; shade: number };
+const REST: Pose = { px: 0, x: 0, y: 0, s: 1, c: 0, o: 1, shade: 1 };
+
+type Gesture = {
+  mode: 'undecided' | 'page' | 'dismiss' | 'pan' | 'pinch';
+  /* where the finger (or the midpoint of two) started, and the pose then */
+  sx: number;
+  sy: number;
+  base: Pose;
+  /* pinch: the distance between the fingers, and the point under them */
+  d0: number;
+  mx: number;
+  my: number;
+  /* the last few positions, for the speed it is let go at */
+  trail: { x: number; y: number; t: number }[];
+  captured: boolean;
+  /** the furthest it has been from where it started: under 8px, it was a tap */
+  moved: number;
+};
+
 /**
- * A picture, at the size of the screen.
+ * A picture, at the size of the screen — built the way Threads builds it.
  *
- * Black, edge to edge, the picture `contain`ed so none of it is cropped, and
- * the chrome laid over it rather than stacked under it.
+ * It grows out of the thumbnail you tapped on a spring, overshooting a
+ * hair at full size, and goes home the same way. Everything under a finger
+ * follows the finger and is thrown with the speed it was let go at:
  *
- * It opens out of the thumbnail you tapped and closes back into it, so the
- * picture is one object the whole way rather than a copy appearing over the
- * original. Everything under a finger follows the finger: drag sideways and
- * the picture comes with you, 1:1, and either goes or settles back; drag down
- * and it shrinks away from you while the black thins, and lets go into its
- * thumbnail or back to full size. The drag writes straight to the element's
- * style — a re-render per pointer event is what made the old swipe lag behind
- * the thumb.
+ *  - drag down (or anywhere) and the picture comes with you, shrinking and
+ *    thinning the black; let go fast or far and it flies back into its
+ *    thumbnail, otherwise it springs back to full size.
+ *  - swipe sideways and the neighbouring picture is right there, 24px away,
+ *    already loaded; let go and the pager springs to whichever one you meant.
+ *  - pinch to zoom around your fingers (up to four times), drag to pan with a
+ *    rubber band at the edges and a flick that carries, double tap to zoom in
+ *    where you tapped and again to come back out. On a trackpad, pinch works
+ *    the same way; the wheel pans a zoomed picture.
+ *
+ * All of it is springs (lib/spring) writing transforms straight to the
+ * elements — no re-render per frame, and any motion can be caught mid-flight
+ * by the next touch and carries on from wherever it was.
  */
 export function Lightbox() {
   const { data, ui, actions, vw } = useFranker();
   const open = ui.lightbox !== null;
   const phone = vw < 720;
   const [bare, setBare] = useState(false);
+  /* the chrome steps aside while the picture is being dragged away */
+  const [hush, setHush] = useState(false);
+
   const rootRef = useRef<HTMLDivElement>(null);
   const shadeRef = useRef<HTMLDivElement>(null);
-  const layerRef = useRef<HTMLDivElement>(null);
-  const drag = useRef<{ x: number; y: number; t: number; dx: number; dy: number; axis: 'x' | 'y' | null } | null>(
-    null,
-  );
+  const viewRef = useRef<HTMLDivElement>(null);
+  const stripRef = useRef<HTMLDivElement>(null);
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const crop = useRef<Crop | null>(null);
+  const gesture = useRef<Gesture | null>(null);
+  const pointers = useRef(new Map<number, { x: number; y: number }>());
   const closing = useRef(false);
-  /** which way the last step went, so the next picture comes in from that side */
-  const stepDir = useRef(0);
-  const shownAt = useRef(-1);
+  const lastTap = useRef<{ t: number; x: number; y: number } | null>(null);
+  const tapTimer = useRef(0);
+  const wheelTimer = useRef(0);
+  /* the thumbnail taken off the page while its picture is out of it */
+  const away = useRef<(() => void) | null>(null);
+  const hideThumb = (id: string) => {
+    away.current?.();
+    away.current = hideMedia(id);
+  };
+  const showThumb = () => {
+    away.current?.();
+    away.current = null;
+  };
+
+  const springs = useRef<Springs<keyof Pose> | null>(null);
+  if (!springs.current) {
+    springs.current = new Springs<keyof Pose>(
+      { ...REST },
+      (v) => {
+        const strip = stripRef.current;
+        const stage = stageRef.current;
+        const shade = shadeRef.current;
+        if (strip) strip.style.transform = `translate3d(${v.px}px, 0, 0)`;
+        if (shade) shade.style.opacity = String(clamp(v.shade, 0, 1));
+        if (!stage) return;
+        stage.style.transform = `translate3d(${v.x}px, ${v.y}px, 0) scale(${v.s})`;
+        stage.style.opacity = String(clamp(v.o, 0, 1));
+        const k = crop.current ? clamp(v.c, 0, 1) : 0;
+        const g = crop.current;
+        stage.style.clipPath =
+          g && k > 0.001
+            ? `inset(${g.top * k}px ${g.right * k}px ${g.bottom * k}px ${g.left * k}px round ${g.radii
+                .map((r) => `${r * k}px`)
+                .join(' ')})`
+            : '';
+      },
+      { px: 1.5, x: 1, y: 1, s: 0.001, c: 0.002, o: 0.01, shade: 0.01 },
+    );
+  }
+  const sp = springs.current;
 
   const source = ui.lbList.length ? ui.lbList : mediaList(data);
   const count = source.length;
   const at = open && count ? (((ui.lightbox as number) % count) + count) % count : 0;
   const item = open && count ? source[at] : null;
   const many = count > 1;
+  const nth = (d: number) => source[(((at + d) % count) + count) % count];
 
-  /* Out: back into the thumbnail when it is still on screen, otherwise a
-     shrink and fade. From wherever a drag left it — the first frame is the
-     picture's current transform, not its resting one. */
-  const close = () => {
-    const layer = layerRef.current;
-    const shade = shadeRef.current;
-    const root = rootRef.current;
+  /** a spring, or with reduced motion simply the end of it */
+  const go = (to: Partial<Pose>, cfg: SpringConfig, vel?: Partial<Pose>, done?: () => void) => {
+    if (REDUCED_MOTION) {
+      sp.stop();
+      sp.set(to);
+      done?.();
+      return;
+    }
+    sp.to(to, cfg, vel, done);
+  };
+
+  /* the screen, and the size the current picture fills of it at scale 1 */
+  const frame = () => {
+    const view = viewRef.current;
+    const W = view?.clientWidth || window.innerWidth;
+    const H = view?.clientHeight || window.innerHeight;
+    const img = stageRef.current?.querySelector('img');
+    const nw = img?.naturalWidth || W;
+    const nh = img?.naturalHeight || H;
+    const fit = Math.min(W / nw, H / nh);
+    return { W, H, w: nw * fit, h: nh * fit };
+  };
+  /* how far a picture at scale s can be moved before its edge leaves the screen's */
+  const bounds = (s: number) => {
+    const f = frame();
+    return { mx: Math.max(0, (f.w * s - f.W) / 2), my: Math.max(0, (f.h * s - f.H) / 2) };
+  };
+
+  /* Out: back into its thumbnail when there is one on screen, from wherever
+     the picture is and at whatever speed it was thrown; otherwise it shrinks
+     away into the black. */
+  const close = (vel?: Partial<Pose>) => {
     if (closing.current) return;
-    if (!item || !layer || !shade || !root || REDUCED_MOTION) {
+    const root = rootRef.current;
+    if (!item || !root || REDUCED_MOTION) {
       actions.closeLightbox();
       return;
     }
     closing.current = true;
     setBare(true);
-    const was = layer.style.transform || 'none';
-    const dim = shade.style.opacity || '1';
-    layer.style.transform = '';
-    shade.style.opacity = '';
+    window.clearTimeout(tapTimer.current);
     const home = item.kind === 'photo' ? findMedia(item.itemId) : null;
-    const a = home
-      ? layer.animate([{ transform: was, clipPath: FULL }, fromThumb(root.getBoundingClientRect(), home)], {
-          duration: 320,
-          easing: CURVE,
-          fill: 'forwards',
-        })
-      : layer.animate(
-          [
-            { transform: was, opacity: 1 },
-            { transform: 'scale(.9)', opacity: 0 },
-          ],
-          { duration: 220, easing: CURVE, fill: 'forwards' },
-        );
-    shade.animate([{ opacity: dim }, { opacity: 0 }], { duration: home ? 320 : 220, easing: CURVE, fill: 'forwards' });
-    const done = () => {
+    const finish = () => {
       closing.current = false;
-      actions.closeLightbox();
+      /* unmounted in this same frame, so the thumbnail is never two places */
+      flushSync(() => actions.closeLightbox());
+      showThumb();
     };
-    a.finished.then(done, done);
+    if (home) {
+      const g = cropFor(root.getBoundingClientRect(), home);
+      crop.current = g;
+      hideThumb(item.itemId);
+      go({ px: 0, x: g.x, y: g.y, s: g.s, c: 1, o: 1, shade: 0 }, SPRINGS.close, vel, finish);
+    } else {
+      showThumb();
+      go({ px: 0, s: 0.86, o: 0, shade: 0 }, SPRINGS.close, vel, finish);
+    }
   };
-
   const closeNow = useRef(close);
   closeNow.current = close;
+
+  /* From one picture to the next: the pager springs a whole screen over, and
+     only once it is there does the list move on — the neighbour that slides in
+     is the same element, already loaded, simply re-labelled as the current
+     one, and the pager is put back to zero in the same frame. */
+  const page = (dir: number, vel?: number) => {
+    const W = frame().W;
+    const settleZoom = sp.v.s !== 1 || sp.v.x !== 0 || sp.v.y !== 0;
+    if (settleZoom) go({ x: 0, y: 0, s: 1 }, SPRINGS.zoom);
+    go({ px: -dir * (W + GAP) }, SPRINGS.page, vel === undefined ? undefined : { px: vel }, () => {
+      /* the picture leaving keeps no transform of its own */
+      if (stageRef.current) {
+        stageRef.current.style.transform = '';
+        stageRef.current.style.clipPath = '';
+      }
+      flushSync(() => actions.stepLightbox(dir, count));
+      sp.set({ px: 0, x: 0, y: 0, s: 1, c: 0, o: 1 });
+    });
+  };
+  const pageNow = useRef(page);
+  pageNow.current = page;
 
   useEffect(() => {
     if (!open) return;
     setBare(false);
+    setHush(false);
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') closeNow.current();
+      if (e.key === 'ArrowLeft' && count > 1) pageNow.current(-1);
+      if (e.key === 'ArrowRight' && count > 1) pageNow.current(1);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-    // close reads refs and the current item; binding it per item is not needed
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, actions]);
-
-  const step = (dir: number) => {
-    stepDir.current = dir;
-    actions.stepLightbox(dir, count);
-  };
-
-  /* arrows step, and the list length has to be in scope to say by how much */
-  useEffect(() => {
-    if (!open || !count) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'ArrowLeft') step(-1);
-      if (e.key === 'ArrowRight') step(1);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, actions, count]);
+  }, [open, count]);
 
   /* In: out of the thumbnail when there is one to come out of. */
+  const opened = useRef(false);
   useLayoutEffect(() => {
-    const layer = layerRef.current;
+    if (!open || !item) {
+      opened.current = false;
+      crop.current = null;
+      showThumb();
+      return;
+    }
+    if (opened.current) return;
+    opened.current = true;
+    closing.current = false;
     const root = rootRef.current;
-    if (!open || !item || !layer || !root) {
-      shownAt.current = -1;
-      return;
+    const from = item.kind === 'photo' ? takeMedia(item.itemId) : null;
+    if (from && root) {
+      const g = cropFor(root.getBoundingClientRect(), from);
+      crop.current = g;
+      hideThumb(item.itemId);
+      sp.set({ px: 0, x: g.x, y: g.y, s: g.s, c: 1, o: 1, shade: 0 });
+      go({ x: 0, y: 0, s: 1, c: 0, shade: 1 }, SPRINGS.open, undefined, showThumb);
+    } else {
+      crop.current = null;
+      sp.set({ px: 0, x: 0, y: 0, s: 0.9, c: 0, o: 0, shade: 0 });
+      go({ s: 1, o: 1, shade: 1 }, SPRINGS.open);
     }
-    if (shownAt.current === -1) {
-      shownAt.current = at;
-      if (layer.dataset.opened) return;
-      layer.dataset.opened = '1';
-      play(shadeRef.current, [{ opacity: 0 }, { opacity: 1 }], 320);
-      const from = item.kind === 'photo' ? takeMedia(item.itemId) : null;
-      if (from) play(layer, [fromThumb(root.getBoundingClientRect(), from), { transform: 'none', clipPath: FULL }], 420);
-      else play(layer, [{ opacity: 0, transform: 'scale(.94)' }, { opacity: 1, transform: 'none' }], 300);
-      return;
-    }
-    if (shownAt.current === at) return;
-    shownAt.current = at;
-    /* the next picture comes in from the side the last one left by */
-    const dir = stepDir.current || 1;
-    stepDir.current = 0;
-    layer.getAnimations().forEach((a) => a.cancel());
-    play(layer, [{ opacity: 0, transform: `translateX(${dir * 72}px)` }, { opacity: 1, transform: 'none' }], 300);
+    // the item at the moment it opened
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, at, item?.itemId]);
+  }, [open]);
+
+  useEffect(() => () => sp.stop(), [sp]);
+
+  /* A trackpad pinch arrives as a wheel with ctrl held, and left alone the
+     browser would zoom the whole page with it. React's wheel listener is
+     passive and cannot stop that, so this one is attached by hand. */
+  const wheelNow = useRef<(e: globalThis.WheelEvent) => void>(() => undefined);
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!open || !view) return;
+    const on = (e: globalThis.WheelEvent) => wheelNow.current(e);
+    view.addEventListener('wheel', on, { passive: false });
+    return () => view.removeEventListener('wheel', on);
+  }, [open]);
 
   /* the pictures either side are fetched and decoded while this one is looked
      at, so a swipe lands on a picture that is already there */
   useEffect(() => {
     if (!open || count < 2) return;
     for (const d of [1, -1]) {
-      const next = source[(((at + d) % count) + count) % count];
+      const next = nth(d);
       if (next?.kind !== 'photo' || !next.fileId) continue;
       picture(next.fileId, EDGE.feed).catch(() => undefined);
       warmFull(next.fileId);
@@ -210,92 +336,289 @@ export function Lightbox() {
   const liked = !!post?.likes.includes(my);
   const boosted = !!post?.boosts.includes(my);
 
-  /* A drag decides what it is after 8px: mostly sideways is a step, mostly
-     down is a close, and nothing is a tap, which puts the chrome away. */
+  /* ---------------- the hand ---------------- */
+
+  const center = () => {
+    const r = viewRef.current?.getBoundingClientRect();
+    return { cx: (r?.left || 0) + (r?.width || window.innerWidth) / 2, cy: (r?.top || 0) + (r?.height || window.innerHeight) / 2 };
+  };
+
+  /** zoom to `s` keeping the point under (fx, fy) — screen coordinates — still */
+  const zoomAt = (s: number, fx: number, fy: number, base: Pose) => {
+    const { cx, cy } = center();
+    const ox = fx - cx;
+    const oy = fy - cy;
+    return { s, x: ox - (ox - base.x) * (s / base.s), y: oy - (oy - base.y) * (s / base.s) };
+  };
+
+  const toggleZoom = (fx: number, fy: number) => {
+    if (item.kind !== 'photo') return;
+    if (sp.v.s > 1.01) {
+      go({ s: 1, x: 0, y: 0 }, SPRINGS.zoom);
+      return;
+    }
+    const z = zoomAt(TAP_ZOOM, fx, fy, { ...REST });
+    const b = bounds(TAP_ZOOM);
+    go({ s: TAP_ZOOM, x: clamp(z.x, -b.mx, b.mx), y: clamp(z.y, -b.my, b.my) }, SPRINGS.zoom);
+  };
+
+  const velocity = (g: Gesture) => {
+    const t = g.trail;
+    if (t.length < 2) return { vx: 0, vy: 0 };
+    const last = t[t.length - 1];
+    let first = t[0];
+    for (const p of t) if (last.t - p.t <= 80) {
+      first = p;
+      break;
+    }
+    const dt = Math.max(1, last.t - first.t) / 1000;
+    return { vx: (last.x - first.x) / dt, vy: (last.y - first.y) / dt };
+  };
+
+  const spread = () => {
+    const [a, b] = [...pointers.current.values()];
+    return { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 };
+  };
+
+  const begin = (mode: Gesture['mode'], x: number, y: number): Gesture => ({
+    mode,
+    sx: x,
+    sy: y,
+    base: { ...sp.v },
+    d0: 1,
+    mx: x,
+    my: y,
+    trail: [{ x, y, t: performance.now() }],
+    captured: false,
+    moved: 0,
+  });
+
   const down = (e: PointerEvent) => {
-    if (closing.current || !e.isPrimary) return;
-    drag.current = { x: e.clientX, y: e.clientY, t: performance.now(), dx: 0, dy: 0, axis: null };
+    if (closing.current) return;
+    /* the clip's own controls keep their taps */
+    if ((e.target as Element).closest('button, video, input')) return;
+    pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    /* whatever was moving is caught where it is */
+    sp.stop();
+    if (pointers.current.size === 2 && item.kind === 'photo') {
+      const { d, mx, my } = spread();
+      const g = begin('pinch', mx, my);
+      g.d0 = d;
+      gesture.current = g;
+      setHush(false);
+      return;
+    }
+    if (pointers.current.size === 1) {
+      gesture.current = begin(sp.v.s > 1.01 ? 'pan' : 'undecided', e.clientX, e.clientY);
+    }
   };
+
   const move = (e: PointerEvent) => {
-    const d = drag.current;
-    const layer = layerRef.current;
-    const shade = shadeRef.current;
-    if (!d || !layer || !shade) return;
-    d.dx = e.clientX - d.x;
-    d.dy = e.clientY - d.y;
-    if (!d.axis) {
-      if (Math.hypot(d.dx, d.dy) < 8) return;
-      d.axis = Math.abs(d.dx) > Math.abs(d.dy) ? 'x' : 'y';
-    }
-    if (d.axis === 'x') {
-      /* one picture has nowhere to go, so it gives a little and no more */
-      layer.style.transform = `translateX(${many ? d.dx : d.dx * 0.22}px)`;
+    const g = gesture.current;
+    if (!g || !pointers.current.has(e.pointerId)) return;
+    pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const now = performance.now();
+
+    if (g.mode === 'pinch') {
+      if (pointers.current.size < 2) return;
+      const { d, mx, my } = spread();
+      g.trail.push({ x: mx, y: my, t: now });
+      if (g.trail.length > 8) g.trail.shift();
+      /* past the limits it still gives, just less */
+      let s = g.base.s * (d / g.d0);
+      if (s > MAX_ZOOM) s = MAX_ZOOM + (s - MAX_ZOOM) * 0.3;
+      if (s < 1) s = 1 - (1 - s) * 0.45;
+      const z = zoomAt(s, g.mx, g.my, g.base);
+      sp.set({ s, x: z.x + (mx - g.mx), y: z.y + (my - g.my) });
       return;
     }
-    const dy = d.dy > 0 ? d.dy : d.dy * 0.2;
-    const k = Math.min(1, Math.abs(dy) / (window.innerHeight * 0.6));
-    layer.style.transform = `translate(${d.dx * 0.6}px, ${dy}px) scale(${1 - k * 0.3})`;
-    shade.style.opacity = String(Math.max(0.12, 1 - k * 1.3));
+
+    const dx = e.clientX - g.sx;
+    const dy = e.clientY - g.sy;
+    g.trail.push({ x: e.clientX, y: e.clientY, t: now });
+    if (g.trail.length > 8) g.trail.shift();
+    g.moved = Math.max(g.moved, Math.hypot(dx, dy));
+    /* a zoomed picture only starts panning once the finger has really moved,
+       so a double tap on it still reads as a double tap */
+    if (g.mode === 'pan' && g.moved < 8) return;
+
+    if (g.mode === 'undecided') {
+      if (Math.hypot(dx, dy) < 8) return;
+      g.mode = Math.abs(dx) > Math.abs(dy) && many ? 'page' : 'dismiss';
+      if (g.mode === 'dismiss') setHush(true);
+      window.clearTimeout(tapTimer.current);
+      lastTap.current = null;
+    }
+    if (!g.captured) {
+      viewRef.current?.setPointerCapture(e.pointerId);
+      g.captured = true;
+    }
+
+    if (g.mode === 'page') {
+      sp.set({ px: g.base.px + dx });
+    } else if (g.mode === 'pan') {
+      const b = bounds(g.base.s);
+      sp.set({ x: band(g.base.x + dx, b.mx), y: band(g.base.y + dy, b.my) });
+    } else if (g.mode === 'dismiss') {
+      /* it comes with you in any direction, shrinking the further it goes
+         and letting the page show through */
+      const far = Math.min(1, Math.hypot(dx, dy * 1.2) / (frame().H * 0.75));
+      sp.set({ x: dx, y: dy, s: 1 - far * 0.32, shade: 1 - far * 1.15 });
+    }
   };
-  const settle = () => {
-    const layer = layerRef.current;
-    const shade = shadeRef.current;
-    if (!layer || !shade) return;
-    const was = layer.style.transform;
-    const dim = shade.style.opacity;
-    layer.style.transform = '';
-    shade.style.opacity = '';
-    if (was) play(layer, [{ transform: was }, { transform: 'none' }], 320);
-    if (dim) play(shade, [{ opacity: dim }, { opacity: 1 }], 320);
-  };
-  const up = () => {
-    const d = drag.current;
-    drag.current = null;
-    const layer = layerRef.current;
-    if (!d || !layer) return;
-    const dt = Math.max(1, performance.now() - d.t);
-    if (!d.axis) {
-      setBare((v) => !v);
+
+  const up = (e: PointerEvent) => {
+    const g = gesture.current;
+    if (!pointers.current.has(e.pointerId)) return;
+    pointers.current.delete(e.pointerId);
+    if (!g) return;
+
+    /* one finger lifted off a pinch: the other one carries on as a pan */
+    if (g.mode === 'pinch' && pointers.current.size === 1) {
+      const [p] = [...pointers.current.values()];
+      const next = begin('pan', p.x, p.y);
+      /* the end of a pinch is never a tap */
+      next.moved = Infinity;
+      gesture.current = next;
       return;
     }
-    if (d.axis === 'x') {
-      const flung = Math.abs(d.dx) / dt > 0.45 && Math.abs(d.dx) > 24;
-      if (!many || (Math.abs(d.dx) < 70 && !flung)) {
-        settle();
+    if (pointers.current.size > 0) return;
+    gesture.current = null;
+    const { vx, vy } = velocity(g);
+
+    if (g.mode === 'undecided' || (g.mode === 'pan' && g.moved < 8)) {
+      /* a tap: one puts the chrome away, two in quick succession zoom */
+      const now = performance.now();
+      const prev = lastTap.current;
+      if (prev && now - prev.t < 280 && Math.hypot(e.clientX - prev.x, e.clientY - prev.y) < 36) {
+        window.clearTimeout(tapTimer.current);
+        lastTap.current = null;
+        toggleZoom(e.clientX, e.clientY);
         return;
       }
-      const dir = d.dx < 0 ? 1 : -1;
-      const out = layer.animate(
-        [
-          { transform: `translateX(${d.dx}px)`, opacity: 1 },
-          { transform: `translateX(${-dir * layer.clientWidth * 0.6}px)`, opacity: 0 },
-        ],
-        { duration: 170, easing: CURVE, fill: 'forwards' },
-      );
-      layer.style.transform = '';
-      out.finished
-        .then(() => {
-          /* synchronously, so the next picture is in and animating before the
-             held-out frame of this one is let go */
-          flushSync(() => step(dir));
-          out.cancel();
-        })
-        .catch(() => undefined);
+      lastTap.current = { t: now, x: e.clientX, y: e.clientY };
+      window.clearTimeout(tapTimer.current);
+      tapTimer.current = window.setTimeout(() => {
+        lastTap.current = null;
+        setBare((v) => !v);
+      }, 280);
       return;
     }
-    const flung = d.dy / dt > 0.5 && d.dy > 30;
-    if (d.dy > 120 || flung) close();
-    else settle();
+
+    if (g.mode === 'page') {
+      const W = frame().W;
+      const dx = sp.v.px;
+      const dir = dx < -W * 0.2 || vx < -450 ? 1 : dx > W * 0.2 || vx > 450 ? -1 : 0;
+      if (dir) page(dir, vx);
+      else go({ px: 0, c: 0, o: 1, shade: 1 }, SPRINGS.page, { px: vx });
+      return;
+    }
+
+    if (g.mode === 'dismiss') {
+      const dx = sp.v.x;
+      const dy = sp.v.y;
+      const far = Math.hypot(dx, dy);
+      const flung = Math.hypot(vx, vy) > 750;
+      if (far > 110 || flung) {
+        close({ x: vx, y: vy });
+        return;
+      }
+      setHush(false);
+      go({ x: 0, y: 0, s: 1, c: 0, o: 1, shade: 1 }, SPRINGS.settle, { x: vx, y: vy });
+      return;
+    }
+
+    if (g.mode === 'pan') {
+      /* A flick carries a little way, then the edges catch it. A pan that was
+         a pinch a moment ago may still be past the zoom limits: it comes back
+         inside them around the finger. */
+      const s = clamp(sp.v.s, 1, MAX_ZOOM);
+      const z = s === sp.v.s ? { x: sp.v.x, y: sp.v.y } : zoomAt(s, e.clientX, e.clientY, { ...sp.v });
+      if (s <= 1.02) {
+        go({ s: 1, x: 0, y: 0 }, SPRINGS.zoom);
+        return;
+      }
+      const b = bounds(s);
+      go(
+        { s, x: clamp(z.x + vx * 0.18, -b.mx, b.mx), y: clamp(z.y + vy * 0.18, -b.my, b.my) },
+        SPRINGS.zoom,
+        { x: vx, y: vy },
+      );
+      return;
+    }
+
+    if (g.mode === 'pinch') {
+      /* let go past a limit: back inside it, keeping the point under the fingers */
+      const s = clamp(sp.v.s, 1, MAX_ZOOM);
+      if (s <= 1.02) {
+        go({ s: 1, x: 0, y: 0, c: 0, o: 1, shade: 1 }, SPRINGS.zoom);
+        return;
+      }
+      const z = zoomAt(s, g.mx, g.my, { ...sp.v });
+      const b = bounds(s);
+      go({ s, x: clamp(z.x, -b.mx, b.mx), y: clamp(z.y, -b.my, b.my) }, SPRINGS.zoom);
+    }
   };
+
+  const cancel = (e: PointerEvent) => {
+    pointers.current.delete(e.pointerId);
+    if (pointers.current.size) return;
+    gesture.current = null;
+    setHush(false);
+    const b = bounds(clamp(sp.v.s, 1, MAX_ZOOM));
+    go(
+      sp.v.s > 1.01
+        ? { x: clamp(sp.v.x, -b.mx, b.mx), y: clamp(sp.v.y, -b.my, b.my), s: clamp(sp.v.s, 1, MAX_ZOOM) }
+        : { px: 0, x: 0, y: 0, s: 1, c: 0, o: 1, shade: 1 },
+      SPRINGS.settle,
+    );
+  };
+
+  /* a trackpad pinch arrives as a wheel with ctrl held; a plain wheel pans a
+     zoomed picture */
+  wheelNow.current = (e: globalThis.WheelEvent) => {
+    if (item.kind !== 'photo' || closing.current) return;
+    if (!e.ctrlKey && sp.v.s <= 1.01) return;
+    e.preventDefault();
+    sp.stop();
+    if (e.ctrlKey) {
+      const s = clamp(sp.v.s * Math.exp(-e.deltaY * 0.012), 0.8, MAX_ZOOM * 1.15);
+      const z = zoomAt(s, e.clientX, e.clientY, { ...sp.v });
+      const b = bounds(s);
+      sp.set({ s, x: band(z.x, b.mx), y: band(z.y, b.my) });
+    } else {
+      const b = bounds(sp.v.s);
+      sp.set({ x: band(sp.v.x - e.deltaX, b.mx), y: band(sp.v.y - e.deltaY, b.my) });
+    }
+    window.clearTimeout(wheelTimer.current);
+    wheelTimer.current = window.setTimeout(() => {
+      const s = clamp(sp.v.s, 1, MAX_ZOOM);
+      const b = bounds(s);
+      go(s <= 1.02 ? { s: 1, x: 0, y: 0 } : { s, x: clamp(sp.v.x, -b.mx, b.mx), y: clamp(sp.v.y, -b.my, b.my) }, SPRINGS.zoom);
+    }, 140);
+  };
+
+  /* ---------------- the pictures ---------------- */
+
+  /* the current one and its neighbours, keyed by item so that the one that
+     slides in is the same element that was waiting beside it — with two
+     pictures, the other one waits on both sides */
+  const panels: { d: number; it: MediaRef; key: string }[] = [{ d: 0, it: item, key: item.itemId }];
+  if (many) {
+    for (const d of [-1, 1]) {
+      const it = nth(d);
+      panels.push({ d, it, key: count === 2 ? `${it.itemId}#${d}` : it.itemId });
+    }
+  }
 
   const veil = (from: string) => `linear-gradient(${from}, rgba(0,0,0,.72), rgba(0,0,0,0))`;
   /* the chrome arrives a beat after the picture, so it is not in the way of the zoom */
   const chromeIn = `frankerFadeIn .3s ${CURVE} .16s backwards`;
+  const hidden = bare || hush;
 
   return (
     <div
       ref={rootRef}
-      onClick={close}
       style={{
         position: 'fixed',
         inset: 0,
@@ -308,40 +631,64 @@ export function Lightbox() {
       {/* black, and only black: a photograph is the one thing in franker that
           should be looked at without the page around it. its own layer, so it
           can thin out under a drag while the picture stays solid */}
-      <div ref={shadeRef} aria-hidden="true" style={{ position: 'absolute', inset: 0, background: '#000' }} />
+      <div ref={shadeRef} aria-hidden="true" style={{ position: 'absolute', inset: 0, background: '#000', opacity: 0 }} />
 
-      {/* the picture itself, filling everything, chrome floating over it */}
+      {/* the pictures, filling everything, chrome floating over them */}
       <div
-        ref={layerRef}
+        ref={viewRef}
         onClick={stop}
         onPointerDown={down}
         onPointerMove={move}
         onPointerUp={up}
-        onPointerCancel={() => {
-          drag.current = null;
-          settle();
-        }}
+        onPointerCancel={cancel}
         style={{
           position: 'relative',
           /* CSS paints a positioned box above a static one whatever the source
-             order says, so this layer — relative, and transformed while a drag
-             is in flight — covered the two bars and swallowed every tap meant
-             for a button. The bars answer with a stacking order of their own;
-             this end of it has to be written down too. */
+             order says, so this layer covered the two bars and swallowed every
+             tap meant for a button. The bars answer with a stacking order of
+             their own; this end of it has to be written down too. */
           zIndex: 0,
           gridArea: '1 / 1',
           overflow: 'hidden',
           touchAction: 'none',
-          cursor: item.kind === 'video' ? 'default' : 'zoom-out',
+          cursor: item.kind === 'video' ? 'default' : 'zoom-in',
         }}
       >
-        {item.kind === 'photo' ? (
-          <PhotoFill fileId={item.fileId} label={item.caption} fit="contain" size="full" />
-        ) : (
-          <div style={{ position: 'absolute', inset: phone ? 0 : 40, display: 'grid', placeItems: 'center' }}>
-            <VideoStage fileId={item.fileId} label={item.caption} large />
-          </div>
-        )}
+        <div ref={stripRef} style={{ position: 'absolute', inset: 0, willChange: 'transform' }}>
+          {panels.map(({ d, it, key }) => (
+            <div
+              key={key}
+              style={{
+                position: 'absolute',
+                top: 0,
+                bottom: 0,
+                width: '100%',
+                left: `calc(${d * 100}% + ${d * GAP}px)`,
+              }}
+            >
+              <div
+                ref={
+                  d === 0
+                    ? (el) => {
+                        stageRef.current = el;
+                      }
+                    : undefined
+                }
+                style={{ position: 'absolute', inset: 0, willChange: d === 0 ? 'transform' : undefined }}
+              >
+                {it.kind === 'photo' ? (
+                  <PhotoFill fileId={it.fileId} label={it.caption} fit="contain" size={d === 0 ? 'full' : 'feed'} />
+                ) : d === 0 ? (
+                  <div style={{ position: 'absolute', inset: phone ? 0 : 40, display: 'grid', placeItems: 'center' }}>
+                    <VideoStage fileId={it.fileId} label={it.caption} large />
+                  </div>
+                ) : (
+                  <VideoPoster fileId={it.fileId} label={it.caption} />
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
       </div>
 
       {/* ---- top: the way out, and where you are ---- */}
@@ -357,13 +704,13 @@ export function Lightbox() {
           gap: 10,
           padding: phone ? '10px 12px 34px' : '14px 16px 40px',
           background: veil('to bottom'),
-          opacity: bare ? 0 : 1,
-          pointerEvents: bare ? 'none' : 'auto',
+          opacity: hidden ? 0 : 1,
+          pointerEvents: hidden ? 'none' : 'auto',
           transition: `opacity .25s ${EASE.settle}`,
           animation: chromeIn,
         }}
       >
-        <Round onClick={close} label="close">
+        <Round onClick={() => close()} label="close">
           <Icon name="back" size={20} stroke={2.1} color={ON_BLACK} />
         </Round>
         {many && (
@@ -387,8 +734,8 @@ export function Lightbox() {
       {/* ---- the two arrows, for a pointer that cannot swipe ---- */}
       {many && !phone && (
         <>
-          <Side side="left" onClick={() => step(-1)} hidden={bare} />
-          <Side side="right" onClick={() => step(1)} hidden={bare} />
+          <Side side="left" onClick={() => page(-1)} hidden={hidden} />
+          <Side side="right" onClick={() => page(1)} hidden={hidden} />
         </>
       )}
 
@@ -406,8 +753,8 @@ export function Lightbox() {
           padding: phone ? '44px 14px 16px' : '52px 22px 20px',
           background: veil('to top'),
           cursor: 'default',
-          opacity: bare ? 0 : 1,
-          pointerEvents: bare ? 'none' : 'auto',
+          opacity: hidden ? 0 : 1,
+          pointerEvents: hidden ? 'none' : 'auto',
           transition: `opacity .25s ${EASE.settle}`,
           animation: chromeIn,
         }}
