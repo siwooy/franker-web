@@ -222,10 +222,11 @@ function Franker() {
 
   /* ---------- pull to refresh ----------
      Pull the top of a list down and the whole screen comes with you, header
-     and all; in the space that opens above it the logo — the real one — is
-     written in, stroke by stroke, as far as you have pulled. Let go past the
-     line and it holds open while the server is asked again, the logo writing
-     and rubbing itself out on a loop; then it all springs shut. */
+     and all, and the logo up there is rubbed out as far as you have pulled.
+     Let go past the line and it holds open while the server is asked again,
+     the logo writing and rubbing itself out on a loop; when the answer is in,
+     the loop runs on to the end of a writing, and only once the logo is whole
+     does it all slide shut. */
   const pullRef = useRef<HTMLDivElement>(null);
   const headLogo = useRef<SVGSVGElement | null>(null);
   const pullableNow = useRef(false);
@@ -233,16 +234,63 @@ function Franker() {
   useEffect(() => {
     const sc = scrollRef.current;
     if (!sc || !phoneNow || REDUCED_MOTION) return;
-    /* room to pull, and a spring with give in it: it should feel like jelly —
-       stretching further the harder you pull, wobbling as it settles */
+    /* room to pull, and a spring with no give in it: critically damped, so it
+       arrives and stops, never overshooting and wobbling back */
     const THRESH = 96;
     const HOLD = 84;
     const MAX = 250;
-    const JELLY = { response: 0.42, damping: 0.5 };
+    const SETTLE = { response: 0.38, damping: 1 };
+    /* one writing (or one rubbing out) of the whole word */
+    const HALF = 1000;
     let y0: number | null = null;
     let pulling = false;
     let busy = false;
-    let loop = 0;
+
+    /* The logo has its own clock, so it never jumps with the finger. `shown`
+       is on traceLogo's scale: 0 nothing, 1 whole, 2 rubbed out again.
+       Following, it eases after where the pull says it should be, which
+       smooths out uneven touch events; spinning, it runs on at an even pace
+       from wherever it was, 0 and 2 being the same empty page; landing, it
+       keeps spinning until it next reaches whole, and stops there. */
+    let shown = 1;
+    let aim = 1;
+    let mode: 'follow' | 'spin' | 'land' = 'follow';
+    let landed: (() => void) | null = null;
+    let frame = 0;
+    let last = 0;
+    const drive = (now: number) => {
+      const dt = Math.min(64, now - last);
+      last = now;
+      let more = true;
+      if (mode === 'follow') {
+        shown += (aim - shown) * (1 - Math.exp(-dt / 70));
+        if (Math.abs(aim - shown) < 0.002) {
+          shown = aim;
+          more = false;
+        }
+      } else {
+        const next = shown + dt / HALF;
+        if (mode === 'land' && shown < 1 && next >= 1) {
+          shown = 1;
+          more = false;
+        } else shown = next >= 2 ? next - 2 : next;
+      }
+      traceLogo(headLogo.current, shown);
+      if (more) {
+        frame = requestAnimationFrame(drive);
+        return;
+      }
+      frame = 0;
+      const ok = landed;
+      landed = null;
+      ok?.();
+    };
+    const wake = () => {
+      if (frame) return;
+      last = performance.now();
+      frame = requestAnimationFrame(drive);
+    };
+
     const sp = new Springs({ p: 0 }, ({ p }) => {
       const wrap = pullRef.current;
       const head = headRef.current;
@@ -253,28 +301,29 @@ function Franker() {
         head.style.transition = 'none';
         head.style.transform = p > 0.5 ? `translate3d(0, ${p / 2}px, 0)` : '';
       }
-      /* and the logo already up there is the one that gets written */
-      /* pulling eats the logo away, stroke by stroke from the first; gone at the
-         line, it is written back in by the refresh (or reappears if you let go short) */
-      if (!busy) traceLogo(headLogo.current, p > 0.5 ? 1 + Math.min(1, p / THRESH) : 1);
+      /* pulling eats the logo away from the last stroke back; gone at the line,
+         it is written back in by the refresh (or comes back if you let go short) */
+      if (!busy) {
+        aim = p > 0.5 ? 1 + Math.min(1, p / THRESH) : 1;
+        if (aim !== shown) wake();
+      }
     }, { p: 0.5 });
 
     const refresh = async () => {
       busy = true;
-      sp.to({ p: HOLD }, JELLY);
-      const began = performance.now();
-      const spin = (now: number) => {
-        traceLogo(headLogo.current, (((now - began) % 1500) / 1500) * 2);
-        loop = requestAnimationFrame(spin);
-      };
-      loop = requestAnimationFrame(spin);
+      sp.to({ p: HOLD }, SETTLE);
+      mode = 'spin';
+      wake();
       await actions.refresh().catch(() => undefined);
-      /* long enough to be seen having happened */
-      const left = 900 - (performance.now() - began);
-      if (left > 0) await new Promise((ok) => window.setTimeout(ok, left));
-      cancelAnimationFrame(loop);
-      traceLogo(headLogo.current, 1);
-      sp.to({ p: 0 }, JELLY, undefined, () => {
+      /* finish the writing that is under way before anything closes */
+      await new Promise<void>((ok) => {
+        landed = ok;
+        mode = 'land';
+        wake();
+      });
+      mode = 'follow';
+      aim = 1;
+      sp.to({ p: 0 }, SETTLE, undefined, () => {
         busy = false;
       });
     };
@@ -307,7 +356,7 @@ function Franker() {
       if (!pulling) return;
       pulling = false;
       if (sp.v.p >= THRESH) void refresh();
-      else sp.to({ p: 0 }, JELLY);
+      else sp.to({ p: 0 }, SETTLE);
     };
     sc.addEventListener('touchstart', start, { passive: true });
     sc.addEventListener('touchmove', move, { passive: false });
@@ -318,8 +367,9 @@ function Franker() {
       sc.removeEventListener('touchmove', move);
       sc.removeEventListener('touchend', end);
       sc.removeEventListener('touchcancel', end);
-      cancelAnimationFrame(loop);
+      cancelAnimationFrame(frame);
       sp.stop();
+      traceLogo(headLogo.current, 1);
     };
   }, [phoneNow, actions]);
   useBackClose(ui.setupOpen, actions.closeSetup, 'setup');
