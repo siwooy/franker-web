@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "include": [
+    "/api",
+    "/api/*",
+    "/.*",
+    "//*",
+    "/wp-*",
+    "/wordpress/*",
+    "/xmlrpc.php",
+    "/@vite/*",
+    "/actuator/*",
+    "/telescope/*",
+    "/server-status",
+    "/cgi-bin/*",
+    "/phpmyadmin*",
+    "/*.php"
+  ],
+  "exclude": ["/.well-known/*"]
+}

@@ -37,7 +37,31 @@ function allowed(u: URL): boolean {
   if (!host.includes('.') || host.endsWith('.local') || host.endsWith('.internal') || host === 'localhost') return false;
   /* a bare address, v4 or v6 — nobody shares a link like that */
   if (/^\d{1,3}(\.\d{1,3}){3}$/.test(host) || host.startsWith('[')) return false;
+  /* franker's own links are drawn from its own data, never read back from itself */
+  if (HOME.has(host.replace(/\.$/, ''))) return false;
   return true;
+}
+
+const HOME = new Set(['franker.club', 'www.franker.club', 'franker.pages.dev']);
+const HOPS = 4;
+
+/* a fetch that checks every hop of a redirect against the same rules, rather
+   than following blindly and only looking at where it ended up */
+async function follow(start: URL, init: RequestInit): Promise<Response | null> {
+  let at = start;
+  for (let hop = 0; hop <= HOPS; hop++) {
+    const res = await fetch(at.href, { ...init, redirect: 'manual' });
+    const to = res.status >= 300 && res.status < 400 ? res.headers.get('location') : null;
+    if (!to) return res;
+    res.body?.cancel().catch(() => undefined);
+    try {
+      at = new URL(to, at);
+    } catch {
+      return null;
+    }
+    if (!allowed(at)) return null;
+  }
+  return null;
 }
 
 const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', '#39': "'" };
@@ -114,8 +138,7 @@ async function read(target: URL): Promise<Preview | null> {
   const abort = new AbortController();
   const timer = setTimeout(() => abort.abort(), TIMEOUT);
   try {
-    const res = await fetch(target.href, {
-      redirect: 'follow',
+    const res = await follow(target, {
       signal: abort.signal,
       headers: {
         /* the name link previewers go by; plenty of sites only serve their
@@ -124,6 +147,7 @@ async function read(target: URL): Promise<Preview | null> {
         accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.5',
       },
     });
+    if (!res) return null;
     const final = new URL(res.url || target.href);
     if (!res.ok || !allowed(final)) return null;
     const type = res.headers.get('content-type') || '';
@@ -187,6 +211,12 @@ async function read(target: URL): Promise<Preview | null> {
 
 export async function onRequestGet(context: { request: Request; waitUntil: (p: Promise<unknown>) => void }) {
   const { request } = context;
+  /* only the app asks this, from its own pages. A browser stamps the header
+     and a page cannot forge it; a script can, so this turns away drive-by use
+     of the reader rather than a determined one (a rate limit at the edge does
+     that — DEPLOYING.md) */
+  const site = request.headers.get('sec-fetch-site');
+  if (site && site !== 'same-origin') return json({ error: 'not from franker' }, 403, 0);
   const raw = new URL(request.url).searchParams.get('url') || '';
   let target: URL;
   try {

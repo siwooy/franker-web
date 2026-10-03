@@ -5,7 +5,31 @@
   Access-Control-Allow-Origin: *
   Cache-Control: public, max-age=31536000, immutable
 
+# Everything the site serves. The policy names every origin the app talks to,
+# and nothing else:
+#   connect  supabase (rest, auth, storage, realtime) and the analytics beacon.
+#            The service worker runs under its own response's policy, so this
+#            also covers the pictures it fetches and keeps.
+#   img      anything over https: a link card shows whatever picture the page
+#            it points at chose, and signed storage urls are https too.
+#   frame    the three players a link card can open in place.
+# frame-ancestors keeps franker from being framed (clickjacking); X-Frame-Options
+# says the same to browsers that predate it. HSTS has no includeSubDomains: the
+# self-hosted stack in infra/ puts an api. subdomain behind its own certificate.
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' blob: https:; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://cloudflareinsights.com; worker-src 'self' blob:; frame-src https://www.youtube-nocookie.com https://player.vimeo.com https://open.spotify.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+  Strict-Transport-Security: max-age=31536000
+  X-Frame-Options: DENY
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()
+
 # The service worker has to be fetched fresh, or a change to it waits on a
 # cache before any browser sees it.
 /sw.js
   Cache-Control: no-cache
+
+# The marks change about never; a day before asking again, and a stale copy
+# shown while it asks.
+/logo-*.png
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800

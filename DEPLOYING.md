@@ -236,6 +236,30 @@ Deep links need no configuration. The app uses hash routing — `copy link` give
 you `…/#post-<id>` — so a static host serves it correctly with no SPA rewrite
 rules.
 
+## 6b. Edge rules (dashboard, optional but worth it)
+
+The site's own defences live in the repo: `public/_headers` sets the content
+security policy, HSTS and framing rules, and `functions/_middleware.ts` answers
+the paths scanners try (`/.env`, `/wp-login.php`, `*.php`…) with a 404 instead
+of the app. Two things only the zone can do, under **Security → WAF**:
+
+- **Rate limit the link reader.** Rule: URI path equals `/api/unfurl`, 30
+  requests per 10 seconds per IP, action block for 10 seconds. The app asks once
+  per link per day per device, so no person gets near it; a script using
+  franker as a free page fetcher does.
+- **Drop scanners before they reach Pages.** Custom rule, action block:
+
+  ```
+  (starts_with(http.request.uri.path, "/wp-")) or
+  (starts_with(http.request.uri.path, "/.") and not starts_with(http.request.uri.path, "/.well-known/")) or
+  (ends_with(http.request.uri.path, ".php")) or
+  (http.request.uri.path contains "/wp-includes/") or
+  (http.request.uri.path in {"/xmlrpc.php" "/server-status" "/@vite/env"})
+  ```
+
+  In the logs from late september 2026 more than half of all requests were bots
+  walking lists like this.
+
 ## 7. First run
 
 Open the site and sign up. That first account is a normal account; there is no
